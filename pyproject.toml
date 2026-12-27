@@ -1,0 +1,16 @@
+[project]
+name = "MCAdapter"
+version = "0.1.0"
+description = "GsCore 我的世界鹊桥适配器插件：支持正向/反向 WebSocket 连接"
+requires-python = ">=3.12"
+dependencies = [
+    "websockets>=13.1",
+    "aiofiles>=23.0.0",
+]
+
+[tool.pdm]
+distribution = false
+
+[tool.gsuid]
+kind = "meta"
+provides = "MCAdapter"
