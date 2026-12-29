@@ -44,6 +44,7 @@ class ServerStatus:
     mode: Literal["forward", "reverse"]
     enabled: bool
     connected: bool
+    chat_image_cicode: bool = False
 
 
 @dataclass(frozen=True)

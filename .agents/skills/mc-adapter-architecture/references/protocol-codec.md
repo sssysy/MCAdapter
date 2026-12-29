@@ -11,7 +11,7 @@
   - `decode_frame(raw_text: str) -> QueqiaoResponse | dict[str, object] | None`
   - `parse_event_meta(event: dict[str, object]) -> EventMetaInfo | None`
   - `extract_ping_version(response_data: object) -> str | None`
-  - `decode_event(event: dict[str, object], *, bot_id: str, server_name: str) -> MessageReceive | None`
+  - `decode_event(event: dict[str, object], *, bot_id: str, bot_self_id: str) -> MessageReceive | None`
   - `encode_send(send: MessageSend, *, chat_image_cicode: bool = False, mc_version: tuple[int, int, int] | None = None) -> OutboundAction | None`
   - `build_request_json(action: str, data: Mapping[str, object] | None, echo: str | None) -> str`
   - `is_response_failed(resp: QueqiaoResponse) -> bool`
@@ -29,7 +29,7 @@
 统一顶层字段（避免 `direct` 误触发 AI 或 `group_id=None` 撞会话）：
 
 - `bot_id = bot_id`（用户自设唯一键，不含 `:`）
-- `bot_self_id = server_name`
+- `bot_self_id = config.bot_self_id`（默认 `"bot"`，供 GsCore 判定 `is_tome`）
 - `user_type = "group"`
 - `group_id = bot_id`
 - `user_id = player.nickname`
@@ -38,7 +38,7 @@
 
 | 鹊桥 V2 `sub_type` | `MessageReceive.content` | 说明 |
 | --- | --- | --- |
-| `player_chat` | `[Message("text", message)]` | 走 GsCore 标准消息流 |
+| `player_chat` | `[Message("text", ...), Message("at", ...)]` | 走 GsCore 标准消息流；`@([^\s]+)` 解析为 `at` 段并保留分隔空白 |
 | `player_join` | `[Message("meta-mc_player_join", data)]` | 走 `on_meta` 通道，独立于 AI/历史/记忆管道 |
 | `player_quit` | `[Message("meta-mc_player_quit", data)]` | 同上 |
 | `player_death` | `[Message("meta-mc_player_death", data)]` | 同上；仅读 V2 `TranslateModel`（`death: {key, args, text}`），丢弃旧 `DeathModel` |
@@ -68,7 +68,7 @@
 
 ## 5. MC 版本自动探测与组件单一 Schema
 
-- **探测来源**：连接建立后异步非阻塞探测一次 `get_status`，以及后续入站事件中的 `server_type` / `server_version`；若服务器条目配置了手动 `mc_version`，优先使用手动值。
+- **探测来源**：连接建立后异步非阻塞探测一次 `get_status`，以及后续入站事件中的 `server_type` / `server_version`。
 - **平台兼容规则**（`parse_mc_version`）：
   - 跳过 `server_type == "origin"`（`server_version` 为 `"unknown"`）和 `server_type == "velocity"`（代理版本号，非 MC 版本）。
   - Paper / Spigot / Folia（Folia 的 `server_type` 为 `"spigot"`）优先提取 `(MC: x.y.z)`。

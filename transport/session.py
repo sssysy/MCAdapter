@@ -1,13 +1,17 @@
 import asyncio
 from uuid import uuid4
 from typing import Literal, Callable, Awaitable
+from urllib.parse import urlsplit
 from collections.abc import Mapping
 
+from aiohttp import ClientError as AiohttpClientError
 from msgspec import DecodeError, ValidationError, json as msgjson
 from starlette.types import Scope, Message as AsgiMessage
+from botocore.exceptions import ClientError as S3ClientError, BotoCoreError
 from starlette.websockets import WebSocket
 from websockets.exceptions import ConnectionClosed
 
+from gsuid_core import segment as gs_segment
 from gsuid_core.bot import _Bot
 from gsuid_core.gss import gss
 from gsuid_core.logger import logger
@@ -15,7 +19,7 @@ from gsuid_core.models import Message, MessageSend, MessageReceive
 from gsuid_core.handler import _INBOUND_SLOTS, run_inbound_event
 from gsuid_core.shutdown import shutdown_event
 
-from ..config import ConfigStore, ServerConfig, AdapterConfig, config_store, parse_manual_mc_version
+from ..config import ConfigStore, ServerConfig, AdapterConfig, ImageUploadMode, config_store
 from ..protocol.codec import (
     encode_send,
     decode_event,
@@ -32,6 +36,74 @@ UnderlyingSender = Callable[[str], Awaitable[None]]
 UnderlyingCloser = Callable[[], Awaitable[None]]
 
 _CONTROL_PACKET_TYPES = frozenset({"excute_delete_message", "excute_ban_user"})
+
+
+async def _resolve_outbound_image(seg: Message, mode: ImageUploadMode, bot_id: str) -> Message:
+    if seg.type != "image" or not isinstance(seg.data, str):
+        return seg
+    raw = seg.data.strip()
+    if not raw.startswith("base64://"):
+        return seg
+    if not gs_segment.IS_UPLOAD:
+        logger.debug(f"[MCAdapter] [{bot_id}] 框架未开启图片转链接，已降级为文本")
+        return seg
+
+    if mode == "local":
+        pic_srv = gs_segment.pic_srv.strip() if isinstance(gs_segment.pic_srv, str) else ""
+        parsed = urlsplit(pic_srv)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            logger.warning(f"[MCAdapter] [{bot_id}] 框架 PicSrv 未配置合法 HTTP(S) 地址，已降级为文本")
+            return seg
+        try:
+            converted = await gs_segment._image_to_local_url(raw)
+        except (OSError, ValueError) as exc:
+            logger.warning(f"[MCAdapter] [{bot_id}] 本地图片转链失败({type(exc).__name__})，已降级为文本")
+            return seg
+    else:
+        if gs_segment.pclient is None:
+            logger.debug(f"[MCAdapter] [{bot_id}] 框架远程图床客户端未就绪，已降级为文本")
+            return seg
+        try:
+            converted = await gs_segment._image_to_remote_url(raw)
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            RuntimeError,
+            TimeoutError,
+            AiohttpClientError,
+            BotoCoreError,
+            S3ClientError,
+        ) as exc:
+            logger.warning(f"[MCAdapter] [{bot_id}] 远程图片转链失败({type(exc).__name__})，已降级为文本")
+            return seg
+
+    for item in converted:
+        if item.type == "image":
+            return item
+    return seg
+
+
+async def _resolve_outbound_images(send: MessageSend, mode: ImageUploadMode, bot_id: str) -> MessageSend:
+    if mode == "none" or not send.content:
+        return send
+    has_base64_image = any(
+        seg.type == "image" and isinstance(seg.data, str) and seg.data.strip().startswith("base64://")
+        for seg in send.content
+    )
+    if not has_base64_image:
+        return send
+
+    resolved = [await _resolve_outbound_image(seg, mode, bot_id) for seg in send.content]
+    return MessageSend(
+        bot_id=send.bot_id,
+        bot_self_id=send.bot_self_id,
+        msg_id=send.msg_id,
+        target_type=send.target_type,
+        target_id=send.target_id,
+        content=resolved,
+        echo=send.echo,
+    )
 
 
 class QueqiaoApiError(RuntimeError):
@@ -120,13 +192,11 @@ class ServerSession:
         sender: UnderlyingSender,
         closer: UnderlyingCloser,
         config_getter: Callable[[], AdapterConfig],
-        manual_mc_version: McVersion | None = None,
         auth_token_snapshot: str = "",
     ) -> None:
         self.bot_id = bot_id
         self.server_name = server_name
         self.mode = mode
-        self.manual_mc_version = manual_mc_version
         self.auth_token_snapshot = auth_token_snapshot
 
         self._sender = sender
@@ -145,7 +215,7 @@ class ServerSession:
         self._closed = False
 
     def cached_mc_version(self) -> McVersion | None:
-        return self.manual_mc_version if self.manual_mc_version is not None else self._detected_mc_version
+        return self._detected_mc_version
 
     async def attach_core(self) -> None:
         socket = CoreSocket(self.bot_id, self.handle_core_outbound)
@@ -153,11 +223,10 @@ class ServerSession:
         self._core_socket = socket
         self._bot = bot
         self._ensure_process(bot)
-        if self.manual_mc_version is None:
-            self._probe_task = asyncio.create_task(
-                self._probe_status(),
-                name=f"MCAdapter.probe.{self.bot_id}",
-            )
+        self._probe_task = asyncio.create_task(
+            self._probe_status(),
+            name=f"MCAdapter.probe.{self.bot_id}",
+        )
 
     def _ensure_process(self, bot: _Bot) -> None:
         if self._process_task is not None and not self._process_task.done() and self._process_bot is bot:
@@ -307,7 +376,11 @@ class ServerSession:
             if detected is not None and detected != self._detected_mc_version:
                 self._detected_mc_version = detected
 
-        msg = decode_event(decoded, bot_id=self.bot_id, server_name=self.server_name)
+        msg = decode_event(
+            decoded,
+            bot_id=self.bot_id,
+            bot_self_id=self._config_getter().bot_self_id,
+        )
         if msg is None:
             return
         bot = self._bot
@@ -350,9 +423,12 @@ class ServerSession:
             return
 
         cfg = self._config_getter()
+        server_cfg = next((srv for srv in cfg.servers if srv.bot_id == self.bot_id), None)
+        chat_image_cicode = server_cfg.chat_image_cicode if server_cfg is not None else False
+        resolved_send = await _resolve_outbound_images(send, cfg.image_upload_mode, self.bot_id)
         action = encode_send(
-            send,
-            chat_image_cicode=cfg.chat_image_cicode,
+            resolved_send,
+            chat_image_cicode=chat_image_cicode,
             mc_version=self.cached_mc_version(),
         )
         if action is None:
@@ -398,9 +474,6 @@ class SessionManager:
         session = self.get_session(bot_id)
         if session is not None:
             return session.cached_mc_version()
-        srv = self._store.get_server(bot_id)
-        if srv is not None and srv.mc_version:
-            return parse_manual_mc_version(srv.mc_version)
         return None
 
     def list_statuses(self, servers: list[ServerConfig]) -> list[ServerStatus]:
@@ -411,6 +484,7 @@ class SessionManager:
                 mode=srv.mode,
                 enabled=srv.enabled,
                 connected=srv.bot_id in self._sessions,
+                chat_image_cicode=srv.chat_image_cicode,
             )
             for srv in servers
         ]
@@ -423,7 +497,6 @@ class SessionManager:
         mode: Literal["forward", "reverse"],
         sender: UnderlyingSender,
         closer: UnderlyingCloser,
-        manual_mc_version: McVersion | None = None,
         auth_token_snapshot: str = "",
     ) -> ServerSession:
         lock = self._get_lock(bot_id)
@@ -440,7 +513,6 @@ class SessionManager:
                 sender=sender,
                 closer=closer,
                 config_getter=self._store.get,
-                manual_mc_version=manual_mc_version,
                 auth_token_snapshot=auth_token_snapshot,
             )
             self._sessions[bot_id] = session
@@ -501,9 +573,6 @@ class SessionManager:
                 if should_close:
                     logger.info(f"[MCAdapter] [{bot_id}] 配置变更，关闭旧反向会话")
                     await self.detach_session(session)
-                    continue
-            if target is not None:
-                session.manual_mc_version = parse_manual_mc_version(target.mc_version)
 
         await self._ensure_forward_manager().sync_servers(cfg)
 

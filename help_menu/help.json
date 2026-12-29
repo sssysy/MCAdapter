@@ -1,0 +1,43 @@
+{
+  "适配器命令": {
+    "desc": "MCAdapter 运维与帮助命令",
+    "data": [
+      {
+        "name": "帮助",
+        "desc": "查看适配器帮助图",
+        "eg": "帮助",
+        "highlight": 6,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": false
+      },
+      {
+        "name": "状态",
+        "desc": "查看运行状态与连接数",
+        "eg": "状态",
+        "highlight": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "列表",
+        "desc": "查看已配置服务器列表",
+        "eg": "列表",
+        "highlight": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      },
+      {
+        "name": "重载",
+        "desc": "重载配置并热生效",
+        "eg": "重载",
+        "highlight": 0,
+        "need_ck": false,
+        "need_sk": false,
+        "need_admin": true
+      }
+    ]
+  }
+}

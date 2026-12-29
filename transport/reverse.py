@@ -9,7 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 from gsuid_core.logger import logger
 from gsuid_core.shutdown import shutdown_event
 
-from ..config import ConfigStore, validate_ws_path, parse_manual_mc_version
+from ..config import ConfigStore, validate_ws_path
 from .session import ServerSession, SessionManager
 
 
@@ -77,7 +77,6 @@ def mount_reverse_routes(
                 mode="reverse",
                 sender=_send_text,
                 closer=_close_ws,
-                manual_mc_version=parse_manual_mc_version(server.mc_version),
                 auth_token_snapshot=server.access_token,
             )
 

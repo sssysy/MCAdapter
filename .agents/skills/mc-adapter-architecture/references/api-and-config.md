@@ -79,54 +79,53 @@ class QueqiaoAPI:
     ) -> QueqiaoResponse: ...
 ```
 
-- 编码 `MessageInput` 时优先使用对应会话已缓存的 MC 版本；未连接/未缓存时回退该服配置中的手动 `mc_version`。
+- 编码 `MessageInput` 时使用对应会话自动探测并缓存的 MC 版本（未连接或尚未探测到时按未知版本处理）。
 
-## 2. 依赖与 JSON 配置结构（`data/MCAdapter/config.json`）
+## 2. 依赖与 WebConsole 原生配置（`StringConfig` → `data/MCAdapter/config.json`）
 
 - `pyproject.toml` 声明：`requires-python = ">=3.12"`，`dependencies = ["websockets>=13.1", "aiofiles>=23.0.0"]`，`[tool.pdm] distribution = false`，`[tool.gsuid]` 声明 `kind = "meta"`、`provides = "MCAdapter"`。
-- 使用 `aiofiles` 异步读写（写 `.tmp` 后原子替换），并在内存中缓存只读快照供 `config_store.get()` 同步访问（零数据库表）。
+- 配置页直接使用 GsCore 原生 `StringConfig` + 两个独立 `GsRepeatGroupConfig`（`reverse_servers` 反向与 `forward_servers` 正向，支持页面增删条目）+ `GsButtonConfig`（`endpoint="/api/mcadapter/apply"`，`register_config_button`），不再使用聊天命令增删改服务器。
+- `config_store` 在内存中缓存只读 `AdapterConfig` 快照供同步读取（零数据库表）；`last_errors` 记录校验跳过的异常条目并在应用按钮结果与 `mcqq重载` 中反馈。
 - **已移除 `trusted_ips`**：反向 WS 鉴权表仅按服务器条目 `access_token` 校验（空 Token 放行）。
 
-### 全局字段（`AdapterConfig`）
+### 全局字段（`CONFIG_DEFAULT` / `AdapterConfig`）
 
 - `default_timeout: float`（默认 `8.0`：API `echo` 等待超时秒数）
 - `ws_path: str`（默认 `"/minecraft/ws"`：反向 WS 精确路径，不含 `{server_name}` 占位符）
-- `chat_image_cicode: bool`（默认 `False`：`True` 时图片转 `[[CICode,url=<url>,name=图片]]`，`False` 时转 `[图片]` 可点击组件）
+- `bot_self_id: str`（默认 `"bot"`：写入入站事件 `ev.bot_self_id`，用于识别 `@机器人`；留空或含空白时回退 `"bot"`）
 - `reconnect_interval: float`（默认 `5.0`：正向 WS 退避基准秒数）
 - `reconnect_max_times: int`（默认 `0`：`0` 表示无限重连）
-- `servers: list[ServerConfig]`
+- `reverse_servers: GsRepeatGroupConfig`（反向 WS 服务器列表：MC 主动连 Core，不含 `mode`/`ws_url`）
+- `forward_servers: GsRepeatGroupConfig`（正向 WS 服务器列表：Core 主动连 MC，必填 `ws_url`，不含 `mode`）
+- `apply_config: GsButtonConfig`（保存配置后点击，热应用并校验连接；两组跨组校验 `bot_id` 唯一性）
 
 ### 服务器条目（`ServerConfig`）
 
-- `bot_id: str`（全局唯一、非空且**禁止包含 `:`**）
-- `mode: Literal["forward", "reverse"]`
-- `server_name: str`（非空；反向 WS 匹配 `x-self-name`，同时写入 `ev.bot_self_id`）
+- `bot_id: str`（跨组全局唯一、非空且**禁止包含 `:`**）
+- `mode: Literal["forward", "reverse"]`（由所在配置组自动赋予）
+- `server_name: str`（非空；反向 WS 匹配 `x-self-name`）
 - `ws_url: str`（仅 `forward` 模式必填，须为 `ws://` 或 `wss://` 且 host 非空）
-- `access_token: str`（敏感字段，命令输出与日志**严禁回显原值**，仅展示 `已设置` / `未设置`）
+- `access_token: str`（`secret=True` 前端自动脱敏；命令输出与日志**严禁回显原值**，仅展示 `已设置` / `未设置`）
+- `chat_image_cicode: bool`（默认 `False`：`True` 时该服出站 HTTP(S) 图片转 `[[CICode,url=<url>,name=图片]]`，`False` 时转 `[图片]` 可点击组件）
 - `enabled: bool`
-- `mc_version: str`（默认 `""`；可选手动覆盖 MC 版本，如 `"1.21.5"`，优先级高于自动探测；留空则自动探测）
 
 ## 3. 配置热生效契约
 
-每次通过运维命令新增、修改、启停、删除或重载时：
+在 WebConsole 插件配置页保存后点击「应用并重载连接」（或执行 `mcqq重载`）时：
 
-1. 校验字段合法性（`bot_id` 唯一性/非空/无 `:`、`mode` 必填项、`ws_url` 协议与 host、`server_name` 非空）；
-2. `aiofiles` 原子写入 `data/MCAdapter/config.json` 并刷新内存快照；
+1. 校验字段合法性（`bot_id` 唯一性/非空/无 `:`、`mode` 必填项、`ws_url` 协议与 host、`server_name` 非空），跳过异常条目并记录 `last_errors`；
+2. 刷新 `config_store` 内存快照；
 3. 立即调用 `await session_manager.apply_config(cfg)`：
    - 停止被删除、被禁用、改为 `reverse` 或连接参数变更的正向客户端任务；
    - 启动新增、启用或参数变更的正向客户端任务；
    - 刷新反向 WS 鉴权查表（旧反向会话被禁用/删除/改 Token/改 `server_name` 时主动关闭旧连接）。
-4. 若磁盘重载时 `ws_path` 与启动挂载路径不一致，命令回复中明确提示需重启 GsCore 才生效。
+4. 若 `ws_path` 与启动挂载路径不一致，按钮结果或命令回复中明确提示需重启 GsCore 才生效。
 
 ## 4. 运维命令契约（`commands.py`）
 
 - 入口声明：`Plugins(name="MCAdapter", force_prefix=["mcqq"], allow_empty_prefix=False)`。
 - 服务与权限：`SV("MCAdapter管理", pm=0, priority=5)`（仅超级管理员/主人）。
-- 命令清单（全部脱敏，禁回显 `access_token` 与堆栈）：
-  - `状态`：在线会话数、已连接数、反向 `ws_path`、`chat_image_cicode` 开关
-  - `列表`：列出所有已配置服务器（`bot_id`、`mode`、`server_name`、`enabled`、`connected`、`mc_version`、`token=已设置/未设置`）
-  - `添加`：`<bot_id> <reverse|forward> <server_name> [ws_url] [token] [mc_version]`
-  - `修改`：`<bot_id> <field> <value>`（支持 `server_name` / `mode` / `ws_url` / `access_token` / `mc_version` / `enabled`；`-` 清空可选字段）
-  - `启用` / `禁用`：`<bot_id>`
-  - `删除`：`<bot_id>`
+- 服务器增删改启停已全部迁移至 WebConsole 原生插件配置页，命令仅保留排障与重载（全部脱敏）：
+  - `状态`：在线会话数、已连接数、反向 `ws_path`
+  - `列表`：列出所有已配置服务器（`bot_id`、`mode`、`server_name`、`enabled`、`connected`、`cicode`、探测到的 `mc_version`、`token=已设置/未设置`）
   - `重载`：重新读取磁盘 `config.json` 并热应用

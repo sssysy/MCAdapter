@@ -9,7 +9,7 @@
   - `bot._process(shutdown_event)` 独立任务（若 300s 后重建为新 `_Bot` 对象，必须检测 `process_bot is not bot` 并重启任务）；
   - 独立 `asyncio.Lock` 串行化 WS 写入；
   - `echo -> asyncio.Future` 请求-响应关联表（断线/关闭时统一取消并抛出 `QueqiaoApiError`）；
-  - 缓存的 `McVersion`（连接成功后异步非阻塞发 `get_status` 探测一次，后续事件 `EventMetaInfo` 动态更新；手动 `mc_version` 优先）。
+  - 缓存的 `McVersion`（连接成功后异步非阻塞发 `get_status` 探测一次，后续事件 `EventMetaInfo` 动态更新）。
 - **无多余事件缓冲队列**：入站事件解析后直接经 `run_inbound_event`（配 `_INBOUND_SLOTS` 信号量）调度，先检查 `bot.resolve_recall(msg)`。
 - **帧类型与心跳**：仅处理**文本帧**，忽略二进制帧；**无 JSON 心跳**，正/反向统一使用原生 WS Ping/Pong（`ping_interval=60, ping_timeout=60`）。
 

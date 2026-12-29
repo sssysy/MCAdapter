@@ -7,7 +7,7 @@ from websockets.asyncio.client import connect as ws_connect
 from gsuid_core.logger import logger
 from gsuid_core.shutdown import shutdown_event
 
-from ..config import ServerConfig, AdapterConfig, parse_manual_mc_version
+from ..config import ServerConfig, AdapterConfig
 from .session import ServerSession, SessionManager
 
 
@@ -98,7 +98,6 @@ class ForwardClientManager:
                         mode="forward",
                         sender=_send_text,
                         closer=_close_ws,
-                        manual_mc_version=parse_manual_mc_version(server.mc_version),
                     )
 
                     async for frame in conn:

@@ -18,6 +18,7 @@ from .models import (
 
 _MC_PREFIX_VERSION_RE = re.compile(r"MC:\s*(\d+)\.(\d+)(?:\.(\d+))?")
 _SEMVER_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
+_AT_MENTION_RE = re.compile(r"@([^\s]+)")
 _NOTICE_EVENTS = frozenset({"player_join", "player_quit", "player_death", "player_achievement"})
 _MESSAGE_EVENTS = frozenset({"player_chat", "player_command"})
 _SNAKE_VERSION_MIN: McVersion = (1, 21, 5)
@@ -305,11 +306,29 @@ def _validate_achievement_event(event: dict[str, object]) -> bool:
     return True
 
 
+def _parse_chat_segments(text: str) -> list[Message]:
+    if not text:
+        return [Message("text", "")]
+
+    # 保留分隔空白，保证 ev.content 可无损还原原消息；GsCore 会自行 strip ev.raw_text
+    segments: list[Message] = []
+    cursor = 0
+    for match in _AT_MENTION_RE.finditer(text):
+        start, end = match.span()
+        if start > cursor:
+            segments.append(Message("text", text[cursor:start]))
+        segments.append(Message("at", match.group(1)))
+        cursor = end
+    if cursor < len(text):
+        segments.append(Message("text", text[cursor:]))
+    return segments
+
+
 def decode_event(
     event: dict[str, object],
     *,
     bot_id: str,
-    server_name: str,
+    bot_self_id: str,
 ) -> MessageReceive | None:
     if "post_type" not in event or "sub_type" not in event or "player" not in event:
         return None
@@ -337,7 +356,7 @@ def decode_event(
         if sub_type == "player_chat":
             if "message" not in event or not isinstance(event["message"], str):
                 return None
-            content = [Message("text", event["message"])]
+            content = _parse_chat_segments(event["message"])
         else:
             content = [Message(f"meta-mc_{sub_type}", dict(event))]
     elif sub_type in _NOTICE_EVENTS:
@@ -355,7 +374,7 @@ def decode_event(
 
     return MessageReceive(
         bot_id=bot_id,
-        bot_self_id=server_name,
+        bot_self_id=bot_self_id,
         msg_id=msg_id,
         user_type="group",
         group_id=bot_id,
@@ -381,19 +400,21 @@ def encode_send(
         seg_data = seg.data
         if seg_type == "text":
             if isinstance(seg_data, str) and seg_data:
-                components.append({"text": seg_data})
+                components.append({"text": seg_data, "color": "white"})
         elif seg_type == "image":
             raw_url = seg_data.strip() if isinstance(seg_data, str) else ""
+            if raw_url.startswith("link://"):
+                raw_url = raw_url[len("link://") :].strip()
             if raw_url and _is_http_url(raw_url):
                 if chat_image_cicode:
-                    components.append({"text": f"[[CICode,url={raw_url},name=图片]]"})
+                    components.append({"text": f"[[CICode,url={raw_url},name=图片]]", "color": "white"})
                 else:
                     components.append(_build_image_component(raw_url, mc_version=mc_version))
             else:
-                components.append({"text": "[图片]"})
+                components.append({"text": "[图片]", "color": "white"})
         elif seg_type == "at":
             if isinstance(seg_data, str) and seg_data:
-                components.append({"text": f"@{seg_data}"})
+                components.append({"text": f"@{seg_data}", "color": "white"})
         else:
             logger.debug(f"[MCAdapter] 跳过不支持的消息段类型: {seg_type}")
 
@@ -401,7 +422,9 @@ def encode_send(
         logger.debug("[MCAdapter] 出站消息无有效内容，已跳过")
         return None
 
-    message_obj: dict[str, object] = components[0] if len(components) == 1 else {"text": "", "extra": components}
+    message_obj: dict[str, object] = (
+        components[0] if len(components) == 1 else {"text": "", "color": "white", "extra": components}
+    )
     if send.target_type == "direct":
         if not send.target_id:
             logger.debug("[MCAdapter] direct 出站消息缺少 target_id，已跳过")

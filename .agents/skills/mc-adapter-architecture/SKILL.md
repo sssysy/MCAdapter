@@ -38,7 +38,7 @@ GsCore 插件
 
 - **元插件门面（方案 B）**：`pyproject.toml` 声明 `[tool.gsuid]` 的 `kind = "meta"`、`provides = "MCAdapter"`，且 `__init__.py` 显式导入 `from . import api as api` 供 Core 挂载 `MCAdapter.api` 短别名。上游软依赖方（如 `MinecraftQueqiao`）直接通过 `gsuid_core.meta_plugins.import_api("MCAdapter")` 判空后导入 `from MCAdapter.api import ...`（无需 `try/except` 或 `Protocol` 桥接）。
 - **零业务耦合**：不建业务数据库表、不存业务元数据（群服绑定/外显名/玩家绑定/假人过滤/订阅过滤/游戏内指令分发/V2 文本格式化），也不反向读取 `MinecraftQueqiao` 的库或配置。
-- **`bot_id` 是唯一路由主键**：由用户绑定服务器时自设，全局唯一、非空且**禁止包含 `:`**；`server_name`（`x-self-name`）仅用于反向握手匹配配置找出 `bot_id`，并写入 `ev.bot_self_id` 供外显/日志。`QueqiaoAPI` 禁止做 `bot_id` 与 `server_name` 双兼容自动猜测。
+- **`bot_id` 是唯一路由主键**：由用户绑定服务器时自设，全局唯一、非空且**禁止包含 `:`**；`server_name`（`x-self-name`）仅用于反向握手匹配配置找出 `bot_id`；`ev.bot_self_id` 写入全局配置的 `bot_self_id`（默认 `"bot"`），供 GsCore 判定 `@机器人`（`is_tome=True`）。`QueqiaoAPI` 禁止做 `bot_id` 与 `server_name` 双兼容自动猜测。
 - **协议层纯函数化**：`protocol/{models,codec}.py` 不得依赖 `fastapi`、`websockets`、`aiofiles` 或 `gsuid_core.server`；所有 V2 消息解析必须通过明确类型（`TypedDict` / `@dataclass` / `msgspec.Struct`）收窄，仅在 JSON 入口捕获 `json.JSONDecodeError` / `ValueError`。
 - **新连接顶掉旧连接**：同一 `bot_id` 重复接入时，先显式关闭旧底层 WS 连接，再替换 `SessionManager` 中的会话并接入 GsCore。
 - **配置热生效**：异步 JSON 配置（`aiofiles` 原子写）增删改查后立即生效（热启停正向客户端 + 实时刷新反向鉴权表），无需重启 GsCore；若修改 `ws_path`，须重启 GsCore 才重挂路由。
