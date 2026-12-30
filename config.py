@@ -20,7 +20,8 @@ from gsuid_core.utils.plugins_config.models import (
 from gsuid_core.utils.plugins_config.gs_config import StringConfig
 
 ServerMode = Literal["forward", "reverse"]
-ImageUploadMode = Literal["none", "local", "remote"]
+
+PLATFORM_BOT_ID = "minecraft"
 
 _DEFAULT_WS_PATH = "/minecraft/ws"
 _DEFAULT_BOT_SELF_ID = "bot"
@@ -47,12 +48,6 @@ CONFIG_DEFAULT: dict[str, GSC] = {
         data=_DEFAULT_TIMEOUT,
         min_value=1.0,
         max_value=120.0,
-    ),
-    "image_upload_mode": GsStrConfig(
-        title="图片转链接发送方式",
-        desc="请在框架设置中开启图片转链接功能，并回到这里选择发送方式。未开启将自动降级为文本",
-        data="none",
-        options=["none", "local", "remote"],
     ),
     "reconnect_interval": GsFloatConfig(
         title="正向重连间隔(秒)",
@@ -175,7 +170,6 @@ class AdapterConfig:
     default_timeout: float = _DEFAULT_TIMEOUT
     ws_path: str = _DEFAULT_WS_PATH
     bot_self_id: str = _DEFAULT_BOT_SELF_ID
-    image_upload_mode: ImageUploadMode = "none"
     reconnect_interval: float = _DEFAULT_RECONNECT_INTERVAL
     reconnect_max_times: int = _DEFAULT_RECONNECT_MAX_TIMES
     servers: list[ServerConfig] = field(default_factory=list)
@@ -349,19 +343,6 @@ def _read_adapter_config(cfg: StringConfig) -> tuple[AdapterConfig, list[str]]:
     if reconnect_max_times < 0:
         reconnect_max_times = 0
 
-    raw_upload_mode = _read_str_cfg(cfg, "image_upload_mode", "none")
-    image_upload_mode: ImageUploadMode
-    if raw_upload_mode == "local":
-        image_upload_mode = "local"
-    elif raw_upload_mode == "remote":
-        image_upload_mode = "remote"
-    elif raw_upload_mode == "none":
-        image_upload_mode = "none"
-    else:
-        errors.append("image_upload_mode 无效，已回退为 none")
-        logger.warning("[MCAdapter] image_upload_mode 无效，回退至默认值 none")
-        image_upload_mode = "none"
-
     seen_ids: set[str] = set()
     reverse_servers, reverse_errors = _parse_group_servers(cfg, "reverse_servers", "reverse", seen_ids)
     forward_servers, forward_errors = _parse_group_servers(cfg, "forward_servers", "forward", seen_ids)
@@ -372,7 +353,6 @@ def _read_adapter_config(cfg: StringConfig) -> tuple[AdapterConfig, list[str]]:
             default_timeout=default_timeout,
             ws_path=ws_path,
             bot_self_id=bot_self_id,
-            image_upload_mode=image_upload_mode,
             reconnect_interval=reconnect_interval,
             reconnect_max_times=reconnect_max_times,
             servers=[*reverse_servers, *forward_servers],
@@ -386,7 +366,6 @@ def _clone_config(cfg: AdapterConfig) -> AdapterConfig:
         default_timeout=cfg.default_timeout,
         ws_path=cfg.ws_path,
         bot_self_id=cfg.bot_self_id,
-        image_upload_mode=cfg.image_upload_mode,
         reconnect_interval=cfg.reconnect_interval,
         reconnect_max_times=cfg.reconnect_max_times,
         servers=list(cfg.servers),

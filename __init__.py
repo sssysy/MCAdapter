@@ -1,13 +1,26 @@
 from gsuid_core.sv import Plugins
 from gsuid_core.server import on_core_start, on_core_shutdown
+from gsuid_core.utils.upload import register_bot_platform
 from gsuid_core.webconsole.app_app import app
 from gsuid_core.utils.plugins_config.button_action import ButtonReport, register_config_button
 
-from .config import APPLY_BUTTON_ENDPOINT, config_store
+from .config import PLATFORM_BOT_ID, APPLY_BUTTON_ENDPOINT, config_store
 from .transport.reverse import mount_reverse_routes
 from .transport.session import session_manager
 
 Plugins(name="MCAdapter", force_prefix=["mcqq"], allow_empty_prefix=False)
+
+register_bot_platform(
+    bot_id=PLATFORM_BOT_ID,
+    display_name="我的世界",
+    default_send_mode="base64",
+    send_modes=("link", "base64", "link_local", "link_remote"),
+    description="Minecraft（MCAdapter）出站图片发送方式；非 HTTP 图片将降级为 [图片] 文本",
+    supports_markdown=False,
+    supports_buttons=False,
+    supports_template=False,
+    plugin_name="MCAdapter",
+)
 
 mount_reverse_routes(
     app,

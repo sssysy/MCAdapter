@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import json
+from uuid import UUID
 from urllib.parse import urlsplit
 from collections.abc import Mapping
 
@@ -43,6 +44,19 @@ def _is_http_url(value: str) -> bool:
 
 def _is_strict_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _normalize_uuid(value: str) -> str | None:
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = UUID(cleaned)
+    except ValueError:
+        return None
+    if parsed.int == 0:
+        return None
+    return str(parsed)
 
 
 def _is_translate_model(value: object) -> bool:
@@ -341,12 +355,14 @@ def decode_event(
         return None
 
     nickname = player["nickname"]
-    uuid = player["uuid"] if "uuid" in player and isinstance(player["uuid"], str) else ""
+    raw_uuid = player["uuid"] if "uuid" in player and isinstance(player["uuid"], str) else ""
+    norm_uuid = _normalize_uuid(raw_uuid) or ""
+    user_id = norm_uuid if norm_uuid else nickname
     msg_id = event["message_id"] if "message_id" in event and isinstance(event["message_id"], str) else ""
     sender: dict[str, object] = {
-        "user_id": nickname,
+        "user_id": user_id,
         "nickname": nickname,
-        "uuid": uuid,
+        "uuid": norm_uuid,
         "avatar": "",
     }
 
@@ -372,15 +388,17 @@ def decode_event(
     else:
         return None
 
+    is_op = "is_op" in player and isinstance(player["is_op"], bool) and player["is_op"]
+    user_pm = 2 if is_op else 6
     return MessageReceive(
         bot_id=bot_id,
         bot_self_id=bot_self_id,
         msg_id=msg_id,
         user_type="group",
         group_id=bot_id,
-        user_id=nickname,
+        user_id=user_id,
         sender=sender,
-        user_pm=6,
+        user_pm=user_pm,
         content=content,
     )
 
@@ -429,9 +447,15 @@ def encode_send(
         if not send.target_id:
             logger.debug("[MCAdapter] direct 出站消息缺少 target_id，已跳过")
             return None
+        target_uuid = _normalize_uuid(send.target_id)
+        target_payload: dict[str, object] = (
+            {"uuid": target_uuid, "message": message_obj}
+            if target_uuid is not None
+            else {"nickname": send.target_id, "message": message_obj}
+        )
         return OutboundAction(
             api="send_private_msg",
-            data={"nickname": send.target_id, "message": message_obj},
+            data=target_payload,
         )
     return OutboundAction(api="broadcast", data={"message": message_obj})
 

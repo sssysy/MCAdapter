@@ -1,25 +1,32 @@
+import base64
 import asyncio
+import binascii
 from uuid import uuid4
 from typing import Literal, Callable, Awaitable
 from urllib.parse import urlsplit
 from collections.abc import Mapping
 
-from aiohttp import ClientError as AiohttpClientError
 from msgspec import DecodeError, ValidationError, json as msgjson
 from starlette.types import Scope, Message as AsgiMessage
-from botocore.exceptions import ClientError as S3ClientError, BotoCoreError
 from starlette.websockets import WebSocket
 from websockets.exceptions import ConnectionClosed
 
-from gsuid_core import segment as gs_segment
 from gsuid_core.bot import _Bot
 from gsuid_core.gss import gss
 from gsuid_core.logger import logger
 from gsuid_core.models import Message, MessageSend, MessageReceive
 from gsuid_core.handler import _INBOUND_SLOTS, run_inbound_event
 from gsuid_core.shutdown import shutdown_event
+from gsuid_core.utils.upload import (
+    SendPicMode,
+    MediaHostError,
+    upload_media,
+    sanitize_host_error,
+    get_media_host_manager,
+)
+from gsuid_core.utils.plugins_config.gs_config import send_pic_config, pic_upload_config
 
-from ..config import ConfigStore, ServerConfig, AdapterConfig, ImageUploadMode, config_store
+from ..config import PLATFORM_BOT_ID, ConfigStore, ServerConfig, AdapterConfig, config_store
 from ..protocol.codec import (
     encode_send,
     decode_event,
@@ -38,60 +45,87 @@ UnderlyingCloser = Callable[[], Awaitable[None]]
 _CONTROL_PACKET_TYPES = frozenset({"excute_delete_message", "excute_ban_user"})
 
 
-async def _resolve_outbound_image(seg: Message, mode: ImageUploadMode, bot_id: str) -> Message:
+def _get_platform_send_pic_mode() -> SendPicMode:
+    raw = str(send_pic_config.get_config(PLATFORM_BOT_ID, "base64").data or "base64")
+    if raw == "link":
+        return "link"
+    if raw == "link_local":
+        return "link_local"
+    if raw == "link_remote":
+        return "link_remote"
+    return "base64"
+
+
+async def _resolve_outbound_image(seg: Message, mode: SendPicMode, bot_id: str) -> Message:
     if seg.type != "image" or not isinstance(seg.data, str):
         return seg
     raw = seg.data.strip()
     if not raw.startswith("base64://"):
         return seg
-    if not gs_segment.IS_UPLOAD:
-        logger.debug(f"[MCAdapter] [{bot_id}] 框架未开启图片转链接，已降级为文本")
+
+    try:
+        image_bytes = base64.b64decode(raw[len("base64://") :])
+    except (ValueError, binascii.Error) as exc:
+        logger.warning(f"[MCAdapter] [{bot_id}] 图片 base64 解码失败({type(exc).__name__})，已降级为文本")
         return seg
 
-    if mode == "local":
-        pic_srv = gs_segment.pic_srv.strip() if isinstance(gs_segment.pic_srv, str) else ""
+    scope: Literal["all", "remote", "local"]
+    instance_id: str | None = None
+    if mode == "link_local":
+        pic_srv = str(pic_upload_config.get_config("PicSrv").data or "").strip()
         parsed = urlsplit(pic_srv)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             logger.warning(f"[MCAdapter] [{bot_id}] 框架 PicSrv 未配置合法 HTTP(S) 地址，已降级为文本")
             return seg
-        try:
-            converted = await gs_segment._image_to_local_url(raw)
-        except (OSError, ValueError) as exc:
-            logger.warning(f"[MCAdapter] [{bot_id}] 本地图片转链失败({type(exc).__name__})，已降级为文本")
-            return seg
+        mgr = get_media_host_manager()
+        has_enabled_local = any(
+            item.policy.enabled and item.configured and item.entry.capabilities.kind == "local"
+            for item in mgr.list_resolved_instances()
+        )
+        scope = "local"
+        instance_id = None if has_enabled_local else "GsCore/local#default"
     else:
-        if gs_segment.pclient is None:
-            logger.debug(f"[MCAdapter] [{bot_id}] 框架远程图床客户端未就绪，已降级为文本")
+        if not bool(pic_upload_config.get_config("EnablePicSrv").data):
+            logger.debug(f"[MCAdapter] [{bot_id}] 框架未开启图片转链接，已降级为文本")
             return seg
-        try:
-            converted = await gs_segment._image_to_remote_url(raw)
-        except (
-            OSError,
-            ValueError,
-            KeyError,
-            RuntimeError,
-            TimeoutError,
-            AiohttpClientError,
-            BotoCoreError,
-            S3ClientError,
-        ) as exc:
-            logger.warning(f"[MCAdapter] [{bot_id}] 远程图片转链失败({type(exc).__name__})，已降级为文本")
-            return seg
+        scope = "remote" if mode == "link_remote" else "all"
 
-    for item in converted:
-        if item.type == "image":
-            return item
-    return seg
+    try:
+        result = await upload_media(
+            image_bytes,
+            media_kind="image",
+            scope=scope,
+            instance_id=instance_id,
+            auto_delete=True,
+            purpose="chat_outbound",
+            bot_id=bot_id,
+            allow_fallback=True,
+        )
+    except MediaHostError as exc:
+        detail = sanitize_host_error(str(exc))
+        logger.warning(f"[MCAdapter] [{bot_id}] 图片转链失败({type(exc).__name__}: {detail})，已降级为文本")
+        return seg
+
+    url = result.url.strip()
+    parsed_url = urlsplit(url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+        logger.warning(f"[MCAdapter] [{bot_id}] 图床返回非法 URL，已降级为文本")
+        return seg
+    return Message(type="image", data=f"link://{url}")
 
 
-async def _resolve_outbound_images(send: MessageSend, mode: ImageUploadMode, bot_id: str) -> MessageSend:
-    if mode == "none" or not send.content:
+async def _resolve_outbound_images(send: MessageSend, bot_id: str) -> MessageSend:
+    if not send.content:
         return send
     has_base64_image = any(
         seg.type == "image" and isinstance(seg.data, str) and seg.data.strip().startswith("base64://")
         for seg in send.content
     )
     if not has_base64_image:
+        return send
+
+    mode = _get_platform_send_pic_mode()
+    if mode == "base64":
         return send
 
     resolved = [await _resolve_outbound_image(seg, mode, bot_id) for seg in send.content]
@@ -425,7 +459,7 @@ class ServerSession:
         cfg = self._config_getter()
         server_cfg = next((srv for srv in cfg.servers if srv.bot_id == self.bot_id), None)
         chat_image_cicode = server_cfg.chat_image_cicode if server_cfg is not None else False
-        resolved_send = await _resolve_outbound_images(send, cfg.image_upload_mode, self.bot_id)
+        resolved_send = await _resolve_outbound_images(send, self.bot_id)
         action = encode_send(
             resolved_send,
             chat_image_cicode=chat_image_cicode,
