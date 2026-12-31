@@ -3,6 +3,7 @@ import asyncio
 import binascii
 from uuid import uuid4
 from typing import Literal, Callable, Awaitable
+from weakref import WeakValueDictionary
 from urllib.parse import urlsplit
 from collections.abc import Mapping
 
@@ -490,13 +491,15 @@ class SessionManager:
     def __init__(self, store: ConfigStore) -> None:
         self._store = store
         self._sessions: dict[str, ServerSession] = {}
-        self._attach_locks: dict[str, asyncio.Lock] = {}
+        self._attach_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self._forward_manager: object | None = None
 
     def _get_lock(self, bot_id: str) -> asyncio.Lock:
-        if bot_id not in self._attach_locks:
-            self._attach_locks[bot_id] = asyncio.Lock()
-        return self._attach_locks[bot_id]
+        lock = self._attach_locks.get(bot_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._attach_locks[bot_id] = lock
+        return lock
 
     def is_connected(self, bot_id: str) -> bool:
         return bot_id in self._sessions

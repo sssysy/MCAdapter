@@ -7,7 +7,7 @@
 <h1 align="center">MCAdapter</h1>
 <h4 align="center">基于 gsuid_core 的我的世界鹊桥 V2 协议连接适配器</h4>
 <p align="center">
-  <a href="https://www.python.org/" target="_blank"><img src="https://img.shields.io/badge/Python-3.12+-blue" alt="Python 3.12+"></a>
+  <a href="https://www.python.org/" target="_blank"><img src="https://img.shields.io/badge/Python-3.11+-blue" alt="Python 3.11+"></a>
   <a href="https://github.com/Genshin-bots/gsuid_core" target="_blank"><img src="https://img.shields.io/badge/gsuid_core-0.13.0+-orange" alt="gsuid_core"></a>
   <a href="https://queqiao-docs.pages.dev/" target="_blank"><img src="https://img.shields.io/badge/QueQiao-0.7.1+-yellow" alt="鹊桥QueQiao V2"></a>
 </p>
@@ -85,25 +85,17 @@ websocket_client:
 
 依赖项（`websockets>=13.1`、`aiofiles>=23.0.0`）会在 GsCore 启动时自动安装。
 
-#### 5. 添加服务器（热生效，无需重启）
+#### 5. 添加服务器
 <details>
 <summary>点击展开</summary>
 
-使用主人权限（`pm=0`）发送指令添加服务器：
+前往 GsCore **WebConsole → 插件配置 → MCAdapter** 添加服务器并保存，然后点击页面底部的 **「应用并重载连接」** 按钮即可热生效：
 
-- **反向连接（`reverse`）**：
-  ```text
-  mcqq添加 my_mc reverse MyServer - your_token
-  ```
-- **正向连接（`forward`）**：
-  ```text
-  mcqq添加 my_mc forward MyServer ws://127.0.0.1:8080 your_token
-  ```
-- 完整语法：`mcqq添加 <bot_id> <reverse|forward> <server_name> [ws_url] [token]`
-  - `<bot_id>`：用户自定义全局唯一标识，**不能包含冒号 `:` 或空白字符**；
-  - `<server_name>`：须与鹊桥 `config.yml` 中的 `server_name` 一致；
-  - 可选参数可用 `-` 表示留空或清除。
-- 也可直接编辑 `data/MCAdapter/config.json`，然后发送 `mcqq重载` 使其热生效。
+- **反向连接（`reverse_servers`）**：填写 `bot_id`、`server_name`、可选 `access_token`（留空不校验）与 `chat_image_cicode`；
+- **正向连接（`forward_servers`）**：填写 `bot_id`、`server_name`、`ws_url`（须以 `ws://` 或 `wss://` 开头）、可选 `access_token`（留空不发送 Bearer Token）与 `chat_image_cicode`；
+- `<bot_id>`：用户自定义全局唯一标识，**不能包含冒号 `:` 或空白字符**；
+- `<server_name>`：须与鹊桥 `config.yml` 中的 `server_name` 一致。
+- 也可直接编辑 `data/MCAdapter/config.json`，然后发送 `mcqq重载`（`pm=0`）使其热生效。
 
 </details>
 
@@ -119,14 +111,10 @@ websocket_client:
 
 | 指令 | 简介 |
 | :--- | :--- |
+| `mcqq帮助` | 查看适配器帮助图 |
 | `mcqq状态` | 查看配置/启用/已连接服务器数量与当前挂载的反向 WS 路径 |
-| `mcqq列表` | 列出所有已配置服务器（含 `cicode` 开关；`token` 仅显示「已设置 / 未设置」） |
-| `mcqq添加 <bot_id> <reverse\|forward> <server_name> [ws_url] [token]` | 新增服务器并立即热生效（可用 `-` 留空可选参数） |
-| `mcqq修改 <bot_id> <字段> <值>` | 修改 `server_name` / `mode` / `ws_url` / `access_token` / `enabled`（`true`/`false`）并热生效（`-` 清除可选字段） |
-| `mcqq启用 <bot_id>` | 启用指定服务器并热生效 |
-| `mcqq禁用 <bot_id>` | 禁用指定服务器并热生效 |
-| `mcqq删除 <bot_id>` | 删除指定服务器并热生效 |
-| `mcqq重载` | 重新载入所有链接 |
+| `mcqq列表` | 列出所有已配置服务器 |
+| `mcqq重载` | 重新载入所有连接 |
 
 </details>
 
@@ -147,7 +135,7 @@ websocket_client:
 ## 丨其他
 
 - 本项目仅供学习使用，请勿用于商业用途
-- [GPL-3.0 License](https://github.com/sssysy/MCAdapter)
+- [MITNC-1.0 License](LICENSE)
 - [QueQiao Wiki](https://queqiao-docs.pages.dev/)
 
 ## 致谢

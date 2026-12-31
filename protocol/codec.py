@@ -176,7 +176,7 @@ def _normalize_component_dict(raw: dict[str, object], *, mc_version: McVersion |
         elif key == "extra":
             if not isinstance(val, list):
                 raise ValueError("extra 必须是数组")
-            result["extra"] = [normalize_message(item, mc_version=mc_version) for item in val]
+            result["extra"] = [_normalize_message_item(item, mc_version=mc_version) for item in val]
         else:
             result[key] = val
 
@@ -243,18 +243,29 @@ def parse_event_meta(event: dict[str, object]) -> EventMetaInfo | None:
     return EventMetaInfo(server_type=st, server_version=sv)
 
 
+def _normalize_message_item(
+    item: object,
+    *,
+    mc_version: McVersion | None = None,
+) -> object:
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        if not all(isinstance(k, str) for k in item):
+            raise ValueError("消息组件键必须是字符串")
+        typed_dict: dict[str, object] = {k: v for k, v in item.items() if isinstance(k, str)}
+        return _normalize_component_dict(typed_dict, mc_version=mc_version)
+    if isinstance(item, list):
+        return [_normalize_message_item(sub, mc_version=mc_version) for sub in item]
+    raise ValueError("消息内容必须是 str、dict 或 list")
+
+
 def normalize_message(
     message: MessageInput,
     *,
     mc_version: McVersion | None = None,
 ) -> object:
-    if isinstance(message, str):
-        return message
-    if isinstance(message, dict):
-        return _normalize_component_dict(message, mc_version=mc_version)
-    if isinstance(message, list):
-        return [normalize_message(item, mc_version=mc_version) for item in message]
-    raise ValueError("消息内容必须是 str、dict 或 list")
+    return _normalize_message_item(message, mc_version=mc_version)
 
 
 def decode_frame(raw_text: str) -> QueqiaoResponse | dict[str, object] | None:

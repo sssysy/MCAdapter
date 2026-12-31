@@ -382,7 +382,7 @@ class ConfigStore:
 
     @property
     def path(self) -> Path:
-        return Path(self._cfg.config_path)
+        return Path(self._cfg.CONFIG_PATH)
 
     @property
     def last_errors(self) -> list[str]:
