@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, TypeAlias
 from dataclasses import dataclass
 
-type McVersion = tuple[int, int, int]
-type MessageInput = str | dict[str, object] | list[object]
+McVersion: TypeAlias = tuple[int, int, int]
+MessageInput: TypeAlias = str | dict[str, object] | list[object]
 
 
 @dataclass(frozen=True)
