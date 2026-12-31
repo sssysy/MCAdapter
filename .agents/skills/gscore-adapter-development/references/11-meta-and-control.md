@@ -23,17 +23,22 @@
 msg = MessageReceive(
     bot_id="onebot",
     bot_self_id=str(bot.self_id),
-    user_type="group",              # 群相关→group, 私聊/好友相关→direct
-    group_id="888888",              # 尽量填(用于 area / 黑白名单)
-    user_id="999999",               # 尽量填
+    user_type="group",  # 群相关→group, 私聊/好友相关→direct
+    group_id="888888",  # 尽量填(用于 area / 黑白名单)
+    user_id="999999",  # 尽量填
     sender={},
-    content=[Message("meta-user_exit_group", {   # 注意 meta- 前缀
-        "user_id": "999999",
-        "group_id": "888888",
-        "operator_id": "10000",
-    })],
+    content=[
+        Message(
+            "meta-user_exit_group",
+            {  # 注意 meta- 前缀
+                "user_id": "999999",
+                "group_id": "888888",
+                "operator_id": "10000",
+            },
+        )
+    ],
     msg_id="",
-    user_pm=pm,                      # 参考实现仅判 SUPERUSER→1, 其余→6 即可
+    user_pm=pm,  # 参考实现仅判 SUPERUSER→1, 其余→6 即可
 )
 await gsclient._input(msg)
 ```
@@ -133,10 +138,15 @@ def build_meta_receive(bot, ev, pm) -> Optional[MessageReceive]:
 MessageReceive(
     bot_id=msg.bot_id,
     bot_self_id=msg.bot_self_id,
-    content=[Message("recall_message_id", {
-        "echo": msg.echo,          # 原样回传, core 据此关联
-        "id": "<平台出站msg_id>",   # 见下
-    })],
+    content=[
+        Message(
+            "recall_message_id",
+            {
+                "echo": msg.echo,  # 原样回传, core 据此关联
+                "id": "<平台出站msg_id>",  # 见下
+            },
+        )
+    ],
 )
 ```
 
@@ -165,7 +175,7 @@ try:
         recall_id = await telegram_send(bot, ...)
     # ...
 finally:
-    if msg.echo:                       # 只要 core 要回执就回, 即便 recall_id 为 None/[]
+    if msg.echo:  # 只要 core 要回执就回, 即便 recall_id 为 None/[]
         await self._send_recall_receipt(msg, recall_id)
 ```
 
@@ -180,8 +190,9 @@ QQ `ret.id`、Milky `ret.message_seq`…）；`node` 逐条发时累积成 `List
 
 ```python
 MessageSend(
-    bot_id=..., bot_self_id=...,
-    target_type="group" | "direct",       # 消息所在会话
+    bot_id=...,
+    bot_self_id=...,
+    target_type="group" | "direct",  # 消息所在会话
     target_id="<会话 id>",
     content=[Message("excute_delete_message", {"message_id": "<待撤回 id>"})],
     # echo 为 None: 撤回请求本身不参与回执
@@ -192,9 +203,8 @@ MessageSend(
 取 `data["message_id"]` 调平台撤回 API，**不当普通消息发**（否则非 OneBot 平台会误发一条空消息）：
 
 ```python
-if msg.content and len(msg.content) == 1 \
-        and msg.content[0].type == "excute_delete_message":
-    _data = msg.content[0].data                      # data 是 dict, 不是裸串
+if msg.content and len(msg.content) == 1 and msg.content[0].type == "excute_delete_message":
+    _data = msg.content[0].data  # data 是 dict, 不是裸串
     _mid = _data.get("message_id") if isinstance(_data, dict) else None
     if _mid is not None:
         for bot in bot_list:
@@ -225,12 +235,20 @@ if msg.content and len(msg.content) == 1 \
 
 ```python
 MessageSend(
-    content=[Message("excute_ban_user", {
-        "user_id": "999999",
-        "group_id": "888888",
-        "duration": 600,          # 秒; 0 表示解除禁言; 协议上为 int(core 原样下发)
-    })],
-    bot_id=..., bot_self_id=..., target_type=..., target_id=...,
+    content=[
+        Message(
+            "excute_ban_user",
+            {
+                "user_id": "999999",
+                "group_id": "888888",
+                "duration": 600,  # 秒; 0 表示解除禁言; 协议上为 int(core 原样下发)
+            },
+        )
+    ],
+    bot_id=...,
+    bot_self_id=...,
+    target_type=...,
+    target_id=...,
 )
 ```
 

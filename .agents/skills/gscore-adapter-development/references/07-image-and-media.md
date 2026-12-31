@@ -29,13 +29,13 @@ core 下发的 `image` 段，`data` 是这三种之一：
 ```python
 def make_image(image: str):
     if image.startswith("file://"):
-        return PlatformSeg.image(image)            # 原样 file URI，协议端读盘
+        return PlatformSeg.image(image)  # 原样 file URI，协议端读盘
     if image.startswith("link://"):
         url = image.replace("link://", "")
-        return PlatformSeg.image(url)              # 平台支持直接发 URL
+        return PlatformSeg.image(url)  # 平台支持直接发 URL
     else:  # base64://
         img_bytes = base64.b64decode(image.replace("base64://", ""))
-        return PlatformSeg.image(img_bytes)        # 平台收 bytes
+        return PlatformSeg.image(img_bytes)  # 平台收 bytes
 ```
 
 若平台**只收 URL 不收 bytes**（如部分 Web 平台），把 base64 转成 bytes 后**先上传**得到 url：
@@ -45,13 +45,14 @@ if image.startswith("link://"):
     url = image.replace("link://", "")
 else:
     img_bytes = base64.b64decode(image.replace("base64://", ""))
-    url = await bot.upload_image(img_bytes)        # 平台上传接口换 url
+    url = await bot.upload_image(img_bytes)  # 平台上传接口换 url
 ```
 
 若平台**只收 URL 且你没有上传接口**，遇到 `link://` 时可以下载成 bytes 再走平台的本地图片接口：
 
 ```python
 from .utils import download_image
+
 if image.startswith("link://"):
     img_bytes = await download_image(image.replace("link://", ""))
 else:
@@ -64,8 +65,9 @@ else:
 
 ```python
 from nonebot.adapters.onebot.v11 import MessageSegment
+
 # OneBot 的 image 段能直接吃 url，也能吃 base64：
-MessageSegment.image(image.replace("link://", ""))   # link:// 去前缀即是 url
+MessageSegment.image(image.replace("link://", ""))  # link:// 去前缀即是 url
 # base64:// 形态 OneBot 也认（部分实现），稳妥起见可 decode 后传 bytes
 ```
 
@@ -99,7 +101,7 @@ if image.startswith("link://"):
 else:
     img_bytes = base64.b64decode(image.replace("base64://", ""))
     with Image.open(BytesIO(img_bytes)) as img:
-        w, h = img.size                              # base64 可直接读真实宽高
+        w, h = img.size  # base64 可直接读真实宽高
     return MessageSegment.local_image(img_bytes, w, h, uuid4().hex + ".jpg")
 ```
 
@@ -133,14 +135,17 @@ file_name, file_content = data.split("|")
 def store_file(path: Path, file_b64: str):
     with open(path, "wb") as f:
         f.write(base64.b64decode(file_b64))
+
+
 def del_file(path: Path):
-    if path.exists(): os.remove(path)
+    if path.exists():
+        os.remove(path)
 ```
 
 ## 7.5 语音 `record` / 视频 `video`
 
 ```python
-data == "base64://...."     # 恒为 base64，不会有 link://
+data == "base64://...."  # 恒为 base64，不会有 link://
 b = base64.b64decode(data.replace("base64://", ""))
 ```
 - 有 `MessageSegment.record` / `.video` 的平台直接发。
@@ -150,7 +155,7 @@ b = base64.b64decode(data.replace("base64://", ""))
 ```python
 def b64_to_bytes(data: str) -> bytes:
     prefix = "base64://"
-    return base64.b64decode(data[len(prefix):] if data.startswith(prefix) else data)
+    return base64.b64decode(data[len(prefix) :] if data.startswith(prefix) else data)
 ```
 
 ## 7.6 上报方向的图片（平台 → core）

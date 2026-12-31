@@ -8,10 +8,10 @@
 
 ```python
 # 布局 A：扁平 List[dict] —— 由平台默认规则排版（如 QQ 默认两个一行）
-buttons = [ {btn1}, {btn2}, {btn3}, {btn4} ]
+buttons = [{btn1}, {btn2}, {btn3}, {btn4}]
 
 # 布局 B：嵌套 List[List[dict]] —— 每个子列表是自定义的一行
-buttons = [ [{btn1}, {btn2}], [{btn3}, {btn4}, {btn5}, {btn6}] ]
+buttons = [[{btn1}, {btn2}], [{btn3}, {btn4}, {btn5}, {btn6}]]
 #            ↑ 第一行两个        ↑ 第二行四个
 ```
 
@@ -20,11 +20,12 @@ A、B 两种**，用 `isinstance(button, dict)` vs `isinstance(button, list)` �
 
 ```python
 for button in buttons:
-    if isinstance(button, dict):       # 布局 A：单个按钮，按平台规则攒行
+    if isinstance(button, dict):  # 布局 A：单个按钮，按平台规则攒行
         flat.append(make_btn(button))
-        if len(flat) >= 2:             # 例：每两个攒一行
-            rows.append(flat); flat = []
-    elif isinstance(button, list):     # 布局 B：这一项本身就是一整行
+        if len(flat) >= 2:  # 例：每两个攒一行
+            rows.append(flat)
+            flat = []
+    elif isinstance(button, list):  # 布局 B：这一项本身就是一整行
         rows.append([make_btn(b) for b in button])
 ```
 
@@ -49,12 +50,14 @@ for button in buttons:
 ```python
 def _bt(button: dict):
     from nonebot.adapters.qq.models import Action, Button, Permission, RenderData
+
     action = button["action"]
-    if action == -1:           # 自适应 → 命令按钮
+    if action == -1:  # 自适应 → 命令按钮
         action = 2
     enter = None
-    if action == 1:            # 回调按钮在 QQ 上用 action=2 + enter=True 近似
-        action = 2; enter = True
+    if action == 1:  # 回调按钮在 QQ 上用 action=2 + enter=True 近似
+        action = 2
+        enter = True
     return Button(
         render_data=RenderData(
             label=button["text"],
@@ -80,7 +83,10 @@ def _bt(button: dict):
 ```python
 def _tg_kb(button: dict):
     from nonebot.adapters.telegram.model import InlineKeyboardButton
+
     return InlineKeyboardButton(text=button["text"], callback_data=button["data"])
+
+
 # 布局：攒成 List[List[InlineKeyboardButton]]，包进 InlineKeyboardMarkup(inline_keyboard=kb)
 ```
 
@@ -89,7 +95,10 @@ def _tg_kb(button: dict):
 ```python
 def _dc_kb(button: dict):
     from nonebot.adapters.discord.api import Button, ButtonStyle
+
     return Button(label=button["text"], custom_id=button["data"], style=ButtonStyle.Primary)
+
+
 # 每行最多放进一个 ActionRow，用 MessageSegment.component(ActionRow(components=[...]))
 ```
 
@@ -98,9 +107,10 @@ def _dc_kb(button: dict):
 ```python
 def _villa_kb(index: int, button: dict):
     from nonebot.adapters.villa.models import InputButton, CallbackButton
-    if button["action"] == 1:   # 回调
+
+    if button["action"] == 1:  # 回调
         return CallbackButton(id=str(index), text=button["text"], extra=button["data"])
-    elif button["action"] == 2: # 命令（输入）
+    elif button["action"] == 2:  # 命令（输入）
         return InputButton(id=str(index), text=button["text"], input=button["data"])
     else:
         return CallbackButton(id=str(index), text=button["text"], extra=button["data"])
@@ -111,8 +121,10 @@ def _villa_kb(index: int, button: dict):
 ```python
 def _kaiheila_kb(button: dict):
     return {
-        "type": "button", "theme": "info",
-        "value": button["data"], "click": "return-val",
+        "type": "button",
+        "theme": "info",
+        "value": button["data"],
+        "click": "return-val",
         "text": {"type": "plain-text", "content": button["text"]},
     }
 ```
@@ -122,6 +134,7 @@ def _kaiheila_kb(button: dict):
 ```python
 def _dodo_kb(button: dict):
     from nonebot.adapters.dodo.models import CardButton, ButtonClickAction
+
     return CardButton(
         click=ButtonClickAction(value=button["data"], action="call_back"),
         name=button["text"],
@@ -151,11 +164,13 @@ data == {"template_id": "xxx", "para": {"key1": "val1", "key2": "val2"}}
 
 ```python
 from nonebot.adapters.qq.models import MessageMarkdown, MessageMarkdownParams
-MessageSegment.markdown(MessageMarkdown(
-    custom_template_id=template_markdown["template_id"],
-    params=[MessageMarkdownParams(key=k, values=[template_markdown["para"][k]])
-            for k in template_markdown["para"]],
-))
+
+MessageSegment.markdown(
+    MessageMarkdown(
+        custom_template_id=template_markdown["template_id"],
+        params=[MessageMarkdownParams(key=k, values=[template_markdown["para"][k]]) for k in template_markdown["para"]],
+    )
+)
 ```
 - core 侧的「`markdown` → `template_markdown` 自动转换」由 `segment.py` 的
   `markdown_to_template_markdown()` 按你在 core 配的模板正则完成，**适配器只管把收到的
@@ -171,7 +186,10 @@ data == "按钮模板 ID 字符串"
 ### `card`（**仅 QQ 官方**）
 
 ```python
-data == {"type": "tuwen", "content": {"title": "...", "description": "...", "url": "https://...", "pic_url": "https://..."}}
+data == {
+    "type": "tuwen",
+    "content": {"title": "...", "description": "...", "url": "https://...", "pic_url": "https://..."},
+}
 ```
 - 卡片消息，QQ 官方发消息接口用 `msg_type=8` + `card` 字段落地，`data` 原样塞进去即可。
 - `type` 卡片类型：`url` / `pic_url` 必须是 https，`title` 1–50 字符，`description` 1–200 字符，两个链接各自 ≤ 1024 字符。以
@@ -181,7 +199,7 @@ data == {"type": "tuwen", "content": {"title": "...", "description": "...", "url
 ## 6.5 `image_size`：配合 MD 渲染图片尺寸
 
 ```python
-data == [width, height]   # 例 [1080, 1920]
+data == [width, height]  # 例 [1080, 1920]
 ```
 - 当 core 把图片以 URL 形式嵌进 markdown（`![图片 #1080px #1920px](url)`）时，需要知道宽高，
   就额外下发一段 `image_size`。

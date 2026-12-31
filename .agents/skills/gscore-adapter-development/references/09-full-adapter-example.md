@@ -17,10 +17,12 @@ from msgspec import Struct
 from msgspec import json as msgjson
 from websockets.exceptions import ConnectionClosedError
 
+
 # ---------- 1. 数据结构（照抄 core） ----------
 class Message(Struct):
     type: Optional[str] = None
     data: Optional[Any] = None
+
 
 class MessageReceive(Struct):
     bot_id: str = "Bot"
@@ -33,6 +35,7 @@ class MessageReceive(Struct):
     user_pm: int = 6
     content: List[Message] = []
 
+
 class MessageSend(Struct):
     bot_id: str = "Bot"
     bot_self_id: str = ""
@@ -41,11 +44,13 @@ class MessageSend(Struct):
     target_id: Optional[str] = None
     content: Optional[List[Message]] = None
 
+
 # ---------- 2. 配置 ----------
-BOT_ID = "MyBot"          # 路由 ID（连接级）
-PLATFORM_ID = "mybot"     # 平台 ID（每条消息的 bot_id）
-SELF_ID = "100001"        # 机器人账号 ID
+BOT_ID = "MyBot"  # 路由 ID（连接级）
+PLATFORM_ID = "mybot"  # 平台 ID（每条消息的 bot_id）
+SELF_ID = "100001"  # 机器人账号 ID
 HOST, PORT, WS_TOKEN = "localhost", "8765", ""
+
 
 class GsClient:
     def __init__(self):
@@ -61,18 +66,23 @@ class GsClient:
     async def report_text(self, group_id: str, user_id: str, text: str, is_at_bot=False):
         content = [Message("text", text)]
         if is_at_bot:
-            content.append(Message("at", SELF_ID))   # 触发 is_tome
+            content.append(Message("at", SELF_ID))  # 触发 is_tome
         msg = MessageReceive(
-            bot_id=PLATFORM_ID, bot_self_id=SELF_ID,
-            user_type="group", group_id=group_id, user_id=user_id,
-            sender={"nickname": f"用户{user_id}"}, user_pm=6, content=content,
+            bot_id=PLATFORM_ID,
+            bot_self_id=SELF_ID,
+            user_type="group",
+            group_id=group_id,
+            user_id=user_id,
+            sender={"nickname": f"用户{user_id}"},
+            user_pm=6,
+            content=content,
         )
         await self.queue.put(msg)
 
     async def _send_loop(self):
         while True:
             msg: MessageReceive = await self.queue.get()
-            await self.ws.send(msgjson.encode(msg))   # bytes → 二进制帧
+            await self.ws.send(msgjson.encode(msg))  # bytes → 二进制帧
 
     # ---------- 4. 下发：core → 平台 ----------
     async def _recv_loop(self):
@@ -98,13 +108,21 @@ class GsClient:
             await self.start()
 
     async def _dispatch(self, msg: MessageSend):
-        content = ""; image = None; node = []; at_list = []
-        for _c in (msg.content or []):
-            if not _c.data: continue
-            if   _c.type == "text":  content += _c.data
-            elif _c.type == "image": image = _c.data
-            elif _c.type == "node":  node = _c.data
-            elif _c.type == "at":    at_list.append(_c.data)
+        content = ""
+        image = None
+        node = []
+        at_list = []
+        for _c in msg.content or []:
+            if not _c.data:
+                continue
+            if _c.type == "text":
+                content += _c.data
+            elif _c.type == "image":
+                image = _c.data
+            elif _c.type == "node":
+                node = _c.data
+            elif _c.type == "at":
+                at_list.append(_c.data)
 
         async def _send(text, img):
             # —— 把下面替换成你平台真正的发送 API ——
@@ -127,18 +145,23 @@ class GsClient:
     async def start(self):
         recv = asyncio.create_task(self._recv_loop())
         send = asyncio.create_task(self._send_loop())
+
         # 演示：3 秒后模拟一条平台消息上报
         async def demo():
             await asyncio.sleep(3)
             await self.report_text(group_id="888", user_id="999", text="原神帮助")
+
         asyncio.create_task(demo())
         _, pending = await asyncio.wait([recv, send], return_when=asyncio.FIRST_COMPLETED)
-        for t in pending: t.cancel()
+        for t in pending:
+            t.cancel()
+
 
 async def main():
     c = GsClient()
     await c.connect()
     await c.start()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -162,10 +185,11 @@ from nonebot.adapters.onebot.v11.event import GroupMessageEvent, PrivateMessageE
 
 get_message = on_message(priority=0, block=False)
 
+
 @get_message.handle()
 async def _(bot, ev):
     if gsclient is None:
-        return await connect()                 # 懒连接
+        return await connect()  # 懒连接
 
     message: List[Message] = []
     pm, msg_id, sender = 6, "", {}
@@ -174,8 +198,10 @@ async def _(bot, ev):
     if isinstance(ev, (GroupMessageEvent, PrivateMessageEvent)):
         messages = ev.original_message
         msg_id = str(ev.message_id)
-        if ev.sender.role == "owner": pm = 2
-        elif ev.sender.role == "admin": pm = 3
+        if ev.sender.role == "owner":
+            pm = 2
+        elif ev.sender.role == "admin":
+            pm = 3
         sender = ev.sender.dict(exclude_none=True)
         sender["avatar"] = f"http://q1.qlogo.cn/g?b=qq&nk={ev.get_user_id()}&s=640"
         if isinstance(ev, GroupMessageEvent):
@@ -185,11 +211,12 @@ async def _(bot, ev):
     else:
         return
 
-    if await SUPERUSER(bot, ev): pm = 1
-    if ev.is_tome():                            # 触发 is_tome
+    if await SUPERUSER(bot, ev):
+        pm = 1
+    if ev.is_tome():  # 触发 is_tome
         message.append(Message("at", self_id))
 
-    if ev.reply:                                # reply=正文, reply_id=id, 引用图始终上报
+    if ev.reply:  # reply=正文, reply_id=id, 引用图始终上报
         message.append(Message("reply_id", str(ev.reply.message_id)))
         message.append(Message("reply", ev.reply.message.extract_plain_text()))
         for rseg in ev.reply.message:
@@ -201,21 +228,31 @@ async def _(bot, ev):
                 message.append(Message("node", flatten_forward(fwd)))
         # 展开深度、环、引用摘要的完整推荐改法见 §12
 
-    for seg in messages:                        # CQ 段 → GsMessage
-        if seg.type == "text":  message.append(Message("text", seg.data["text"]))
-        elif seg.type == "image": message.append(Message("image", seg.data["url"]))
-        elif seg.type == "at":  message.append(Message("at", seg.data["qq"]))
+    for seg in messages:  # CQ 段 → GsMessage
+        if seg.type == "text":
+            message.append(Message("text", seg.data["text"]))
+        elif seg.type == "image":
+            message.append(Message("image", seg.data["url"]))
+        elif seg.type == "at":
+            message.append(Message("at", seg.data["qq"]))
         elif seg.type == "forward":
             fwd = await bot.call_api("get_forward_msg", id=seg.data["id"])
             message.append(Message("node", flatten_forward(fwd)))
         elif seg.type == "reply":
             continue
 
-    if not message: return
+    if not message:
+        return
     msg = MessageReceive(
-        bot_id="onebot", bot_self_id=self_id, user_type=user_type,
-        group_id=group_id, user_id=ev.get_user_id(),
-        sender=sender, content=message, msg_id=msg_id, user_pm=pm,
+        bot_id="onebot",
+        bot_self_id=self_id,
+        user_type=user_type,
+        group_id=group_id,
+        user_id=ev.get_user_id(),
+        sender=sender,
+        content=message,
+        msg_id=msg_id,
+        user_pm=pm,
     )
     await gsclient._input(msg)
 ```
@@ -224,25 +261,33 @@ async def _(bot, ev):
 
 ```python
 async def onebot_send(bot, content: List[GsMessage], target_id, target_type):
-    if target_id is None or content is None: return
+    if target_id is None or content is None:
+        return
     _target_id = int(target_id)
     from nonebot.adapters.onebot.v11 import MessageSegment
 
     async def to_msg(gsmsgs):
         message = []
         for _c in gsmsgs:
-            if not _c.data: continue
-            if _c.type == "text":   message.append(MessageSegment.text(_c.data))
-            elif _c.type == "image": message.append(MessageSegment.image(_c.data.replace("link://", "")))
-            elif _c.type == "at":   message.append(MessageSegment.at(_c.data))
+            if not _c.data:
+                continue
+            if _c.type == "text":
+                message.append(MessageSegment.text(_c.data))
+            elif _c.type == "image":
+                message.append(MessageSegment.image(_c.data.replace("link://", "")))
+            elif _c.type == "at":
+                message.append(MessageSegment.at(_c.data))
             elif _c.type in ("reply", "reply_id"):
                 message.append(MessageSegment.reply(_c.data))
-            elif _c.type == "record": message.append(MessageSegment.record(b64_to_bytes(_c.data)))
-            elif _c.type == "video": message.append(MessageSegment.video(b64_to_bytes(_c.data)))
+            elif _c.type == "record":
+                message.append(MessageSegment.record(b64_to_bytes(_c.data)))
+            elif _c.type == "video":
+                message.append(MessageSegment.video(b64_to_bytes(_c.data)))
             elif _c.type == "node":
                 forwards = [to_json(await to_msg([GsMessage(**i)]), "小助手", "2854196310") for i in _c.data]
                 await _send_node(forwards)
-            elif _c.type == "file": await to_file(_c.data)
+            elif _c.type == "file":
+                await to_file(_c.data)
         return message
 
     result = await to_msg(content)

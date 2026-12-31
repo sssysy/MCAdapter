@@ -59,7 +59,7 @@ QQ 官方 API（频道/群/单聊）**不能随便主动发消息**，只能"被
    msg_id_seq = OrderedDict()
    if msg_id not in msg_id_seq:
        msg_id_seq[msg_id] = 1
-   if len(msg_id_seq) >= 30:                 # 限长，防泄漏
+   if len(msg_id_seq) >= 30:  # 限长，防泄漏
        del msg_id_seq[next(iter(msg_id_seq))]
    # 发送时：
    msg_seq = msg_id_seq[msg_id]
@@ -71,7 +71,7 @@ QQ 官方 API（频道/群/单聊）**不能随便主动发消息**，只能"被
    用 `user_id → msg_id` 缓存：
 
    ```python
-   msg_id_cache[user_id] = msg_id           # 上报普通消息时存
+   msg_id_cache[user_id] = msg_id  # 上报普通消息时存
    # 回调上报时取：
    msg_id = msg_id_cache.get(user_id, str(ev.id))
    ```
@@ -99,9 +99,12 @@ QQ 官方 API（频道/群/单聊）**不能随便主动发消息**，只能"被
 # 以 DoDo 回调为例
 if isinstance(ev, CardMessageButtonClickEvent):
     msg = MessageReceive(
-        bot_id="dodo", bot_self_id=self_id,
-        user_type="group", group_id=ev.channel_id, user_id=ev.user_id,
-        content=[Message("text", ev.value)],     # 把按钮 data 当文本
+        bot_id="dodo",
+        bot_self_id=self_id,
+        user_type="group",
+        group_id=ev.channel_id,
+        user_id=ev.user_id,
+        content=[Message("text", ev.value)],  # 把按钮 data 当文本
         msg_id=ev.event_id,
         sender={"nickname": ev.personal.nick_name, "avatar": ev.personal.avatar_url},
     )
@@ -118,12 +121,12 @@ if isinstance(ev, CardMessageButtonClickEvent):
 ```python
 if raw_data["notice_type"] in ("group_upload", "offline_file"):
     if "url" in raw_data["file"]:
-        val = raw_data["file"]["url"]                       # 直接拿 url
-    elif raw_data["file"]["size"] <= 4 * 1024 * 1024:       # 小文件才取 base64
+        val = raw_data["file"]["url"]  # 直接拿 url
+    elif raw_data["file"]["size"] <= 4 * 1024 * 1024:  # 小文件才取 base64
         vd = await bot.call_api("get_file", file_id=raw_data["file"]["id"])
         val = vd["base64"] if vd.get("base64") else await file_to_base64(Path(vd["file"]))
     name = raw_data["file"]["name"]
-    message = [Message("file", f"{name}|{val}")]            # 名|内容
+    message = [Message("file", f"{name}|{val}")]  # 名|内容
 ```
 
 注意**限制大小**（如 ≤4MB 才取 base64），否则大文件 base64 会撑爆帧。
@@ -133,9 +136,11 @@ if raw_data["notice_type"] in ("group_upload", "offline_file"):
 最常见的接入，几个细节：
 
 ```python
-messages = ev.original_message            # 用 original_message（含原始 CQ 段）
-if ev.sender.role == "owner": pm = 2
-elif ev.sender.role == "admin": pm = 3
+messages = ev.original_message  # 用 original_message（含原始 CQ 段）
+if ev.sender.role == "owner":
+    pm = 2
+elif ev.sender.role == "admin":
+    pm = 3
 sender = ev.sender.dict(exclude_none=True)
 sender["avatar"] = f"http://q1.qlogo.cn/g?b=qq&nk={user_id}&s=640"
 # 引用：reply=正文, reply_id=消息 id, 引用图始终上报（不要再开关 is_reply_img）
@@ -152,9 +157,12 @@ if ev.reply:
             message.append(Message("node", flatten_forward(fwd)))
 # 逐段转换 CQ 段 → GsMessage（reply 段已由 ev.reply 展开，这里跳过）：
 for seg in messages:
-    if seg.type == "text":  message.append(Message("text", seg.data["text"]))
-    elif seg.type == "image": message.append(Message("image", seg.data["url"]))
-    elif seg.type == "at":  message.append(Message("at", seg.data["qq"]))
+    if seg.type == "text":
+        message.append(Message("text", seg.data["text"]))
+    elif seg.type == "image":
+        message.append(Message("image", seg.data["url"]))
+    elif seg.type == "at":
+        message.append(Message("at", seg.data["qq"]))
     elif seg.type == "forward":
         fwd = await bot.call_api("get_forward_msg", id=seg.data["id"])
         message.append(Message("node", flatten_forward(fwd)))

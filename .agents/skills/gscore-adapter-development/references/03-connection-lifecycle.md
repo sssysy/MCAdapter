@@ -5,9 +5,9 @@
 ```python
 import websockets.client
 
-BOT_ID = "MyBot"          # 路由 ID（连接级），见 §2.2 ①
+BOT_ID = "MyBot"  # 路由 ID（连接级），见 §2.2 ①
 HOST, PORT = "localhost", "8765"
-WS_TOKEN = ""             # core 若配了 WS_TOKEN 就填上
+WS_TOKEN = ""  # core 若配了 WS_TOKEN 就填上
 
 ws_url = f"ws://{HOST}:{PORT}/ws/{BOT_ID}"
 if WS_TOKEN:
@@ -15,7 +15,7 @@ if WS_TOKEN:
 
 ws = await websockets.client.connect(
     ws_url,
-    max_size=2**26,       # ⚠️ 必须调大！默认 1MB，base64 图片轻松超
+    max_size=2**26,  # ⚠️ 必须调大！默认 1MB，base64 图片轻松超
     open_timeout=60,
     ping_timeout=60,
 )
@@ -48,21 +48,22 @@ import asyncio
 from msgspec import json as msgjson
 from websockets.exceptions import ConnectionClosedError
 
+
 class GsClient:
     async def recv_msg(self):
         """下发链路：core → 平台"""
-        async for raw in self.ws:                       # raw 是 bytes
+        async for raw in self.ws:  # raw 是 bytes
             try:
                 msg = msgjson.decode(raw, type=MessageSend)
-                await self.handle_send(msg)             # 按 msg.bot_id 路由，见 §5
+                await self.handle_send(msg)  # 按 msg.bot_id 路由，见 §5
             except Exception as e:
-                logger.exception(e)                     # 单条出错不要让整个循环崩
+                logger.exception(e)  # 单条出错不要让整个循环崩
 
     async def send_msg(self):
         """上报链路：平台 → core（消费内部队列）"""
         while True:
             msg: MessageReceive = await self.msg_queue.get()
-            await self.ws.send(msgjson.encode(msg))     # encode → bytes → 二进制帧
+            await self.ws.send(msgjson.encode(msg))  # encode → bytes → 二进制帧
 
     async def _input(self, msg: MessageReceive):
         """平台事件回调里调它，把上报塞进队列"""
@@ -71,9 +72,7 @@ class GsClient:
     async def start(self):
         recv = asyncio.create_task(self.recv_msg())
         send = asyncio.create_task(self.send_msg())
-        _, pending = await asyncio.wait(
-            [recv, send], return_when=asyncio.FIRST_COMPLETED
-        )
+        _, pending = await asyncio.wait([recv, send], return_when=asyncio.FIRST_COMPLETED)
         for t in pending:
             t.cancel()
 ```
@@ -101,11 +100,11 @@ async def recv_msg(self):
             ...
     except ConnectionClosedError:
         logger.warning("与 core 断开，准备重连…")
-        for _ in range(30):                 # 有限次重试，别无限狂连
+        for _ in range(30):  # 有限次重试，别无限狂连
             await asyncio.sleep(5)
             try:
                 await self.async_connect()  # 重新握手
-                await self.start()          # 重启收发协程
+                await self.start()  # 重启收发协程
                 break
             except Exception:
                 logger.debug("重连失败，5 秒后再试…")
@@ -133,9 +132,10 @@ from websockets.exceptions import ConnectionClosedError
 
 # 直接复用 §2.6 的 Message / MessageReceive / MessageSend 定义
 
+
 class GsClient:
     @classmethod
-    async def async_connect(cls, IP="localhost", PORT: Union[str, int]="8765", WS_TOKEN="abc111"):
+    async def async_connect(cls, IP="localhost", PORT: Union[str, int] = "8765", WS_TOKEN="abc111"):
         self = GsClient()
         cls.ws_url = f"ws://{IP}:{PORT}/ws/MyBot?token={WS_TOKEN}"
         print(f"连接至 {cls.ws_url} …")
@@ -146,7 +146,7 @@ class GsClient:
     async def recv_msg(self):
         try:
             async for message in self.ws:
-                print(msgjson.decode(message, type=MessageSend))   # 下发：先只打印
+                print(msgjson.decode(message, type=MessageSend))  # 下发：先只打印
         except ConnectionClosedError:
             print("断开，5 秒后重连…")
             await asyncio.sleep(5)
@@ -157,9 +157,12 @@ class GsClient:
         while True:
             text = await asyncio.get_event_loop().run_in_executor(None, lambda: input("消息> "))
             msg = MessageReceive(
-                bot_id="console", bot_self_id="3399214199",
-                user_type="direct", user_pm=0,
-                group_id="8888", user_id="99999",
+                bot_id="console",
+                bot_self_id="3399214199",
+                user_type="direct",
+                user_pm=0,
+                group_id="8888",
+                user_id="99999",
                 content=[Message(type="text", data=text)],
             )
             await self.ws.send(msgjson.encode(msg))
@@ -170,6 +173,7 @@ class GsClient:
         _, pending = await asyncio.wait([recv, send], return_when=asyncio.FIRST_COMPLETED)
         for t in pending:
             t.cancel()
+
 
 asyncio.run(GsClient().async_connect().__await__() and ...)  # 见原文件标准写法
 ```

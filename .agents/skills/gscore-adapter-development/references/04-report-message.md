@@ -7,17 +7,17 @@
 
 ```python
 msg = MessageReceive(
-    bot_id="onebot",            # ② 平台 ID，决定 core 走哪套逻辑、下发路由到哪
+    bot_id="onebot",  # ② 平台 ID，决定 core 走哪套逻辑、下发路由到哪
     bot_self_id=str(bot.self_id),  # ③ 机器人账号 ID
-    user_type="group",          # group / direct / channel / sub_channel
-    group_id="888888",          # 群/频道 ID；私聊填 None
-    user_id="999999",           # 发送者 ID
+    user_type="group",  # group / direct / channel / sub_channel
+    group_id="888888",  # 群/频道 ID；私聊填 None
+    user_id="999999",  # 发送者 ID
     sender={"nickname": "季落", "avatar": "http://..."},
-    user_pm=6,                  # 权限，越小越高（见 §4.3）
+    user_pm=6,  # 权限，越小越高（见 §4.3）
     content=[Message("text", "查询 12345")],  # 正文段列表
-    msg_id="平台侧消息ID",       # 建议填，被动回复/引用要用
+    msg_id="平台侧消息ID",  # 建议填，被动回复/引用要用
 )
-await gsclient._input(msg)      # 塞进上报队列（见 §3.3）
+await gsclient._input(msg)  # 塞进上报队列（见 §3.3）
 ```
 
 ## 4.2 `user_type`：会话类型
@@ -37,9 +37,12 @@ await gsclient._input(msg)      # 塞进上报队列（见 §3.3）
 core 的 `get_user_pml()` 逻辑：
 
 ```python
-if user_id in masters:      return 0   # core 配置的主人 → 最高
-elif user_id in superusers: return 1   # core 配置的超级用户
-else:                       return user_pm if user_pm >= 1 else 2  # 用你上报的值
+if user_id in masters:
+    return 0  # core 配置的主人 → 最高
+elif user_id in superusers:
+    return 1  # core 配置的超级用户
+else:
+    return user_pm if user_pm >= 1 else 2  # 用你上报的值
 ```
 
 即 **0/1 由 core 配置决定，适配器管不着；适配器只负责把"平台身份"映射成 `>=1` 的 `user_pm`**。
@@ -52,10 +55,13 @@ else:                       return user_pm if user_pm >= 1 else 2  # 用你上�
 
 ```python
 pm = 6
-if ev.sender.role == "owner":   pm = 2
-elif ev.sender.role == "admin": pm = 3
+if ev.sender.role == "owner":
+    pm = 2
+elif ev.sender.role == "admin":
+    pm = 3
 # 超管由 core 配置识别，但若平台 SDK 能判断，也可直接给 1
-if await SUPERUSER(bot, ev):    pm = 1
+if await SUPERUSER(bot, ev):
+    pm = 1
 ```
 
 > ⚠️ 别上报 `user_pm=0`：`0` 语义是"core 主人"，越权。最高只给到 `1`。
@@ -85,15 +91,15 @@ Message("at", "被提及者的用户ID")
 - **要让"@机器人 + 命令"生效，必须额外上报一段 `at` = `bot_self_id`**。官方适配器的做法：
 
   ```python
-  if ev.is_tome():                       # 平台判定该消息 @ 了机器人
+  if ev.is_tome():  # 平台判定该消息 @ 了机器人
       message.append(Message("at", self_id))
   ```
 
 ### `image` —— 图片
 
 ```python
-Message("image", "https://.../pic.jpg")   # url
-Message("image", "base64://....")          # 或 base64
+Message("image", "https://.../pic.jpg")  # url
+Message("image", "base64://....")  # 或 base64
 ```
 - `data` 可以是 **url** 或 **base64 字符串**。core 进 `event.image` / `event.image_list`，
   并注册一个 `image_id` 供插件下载。
@@ -135,11 +141,14 @@ if ev.reply:
 展开、深度上限、引用摘要与推荐改法见 [§12.4](./12-reply-and-node.md)。
 
 ```python
-Message("node", [
-    Message("text", "小助手:"),
-    Message("text", "第一条"),
-    Message("image", "https://.../a.jpg"),
-])
+Message(
+    "node",
+    [
+        Message("text", "小助手:"),
+        Message("text", "第一条"),
+        Message("image", "https://.../a.jpg"),
+    ],
+)
 ```
 
 - 进 `event.node`。**不要**把节点正文拼进顶层 `text`，否则会污染命令匹配。
@@ -154,7 +163,7 @@ Message("node", [
 ### `record` —— 语音
 
 ```python
-Message("record", "base64://...." )   # 或平台可访问的音频引用
+Message("record", "base64://....")  # 或平台可访问的音频引用
 ```
 - core 注册 `audio_id`，进 `event.audio_id_list`。
 
@@ -182,7 +191,7 @@ Message("file", f"{file_name}|{file_base64_or_url}")
   if index in (0, 1):
       for word in command_start:
           if data.strip().startswith(word):
-              data = data.strip()[len(word):]
+              data = data.strip()[len(word) :]
               break
   ```
   这是为「平台已经把前缀吃掉了 / 格式不一致」做的兜底。**没有这个问题就别加**，否则可能把用户
@@ -211,9 +220,12 @@ sender = {"nickname": "季落", "avatar": "http://q1.qlogo.cn/g?b=qq&nk=123&s=64
 ```python
 # 用户点了 data="确认绑定 12345" 的按钮
 msg = MessageReceive(
-    bot_id="dodo", bot_self_id=self_id,
-    user_type="group", group_id=channel_id, user_id=user_id,
-    content=[Message("text", ev.value)],   # ev.value = 按钮的 data
+    bot_id="dodo",
+    bot_self_id=self_id,
+    user_type="group",
+    group_id=channel_id,
+    user_id=user_id,
+    content=[Message("text", ev.value)],  # ev.value = 按钮的 data
     msg_id=ev.event_id,
 )
 ```

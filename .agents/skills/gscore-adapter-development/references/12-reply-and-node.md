@@ -125,7 +125,7 @@ def extract_plain_text(quoted) -> str:
 
 ```python
 NODE_MARK = "[合并转发]"
-NODE_MAX_DEPTH = 3          # 与 gsuid_core.models.NODE_MAX_DEPTH 一致
+NODE_MAX_DEPTH = 3  # 与 gsuid_core.models.NODE_MAX_DEPTH 一致
 ```
 
 1. 平台只给 forward id 时，先调 `get_forward_msg` / 等价 API 再转成 `List[Message]`。
@@ -161,11 +161,7 @@ async def parse_forward_payload(raw, depth, seen) -> list[Message]:
     items: list[Message] = []
     for entry in messages:
         payload = entry["data"] if entry.get("type") == "node" and isinstance(entry.get("data"), dict) else entry
-        nickname = (
-            (payload.get("sender") or {}).get("nickname")
-            or payload.get("name")
-            or ""
-        )
+        nickname = (payload.get("sender") or {}).get("nickname") or payload.get("name") or ""
         if nickname:
             items.append(Message("text", f"{nickname}:"))
         content = payload.get("content") or payload.get("message")
@@ -208,9 +204,9 @@ async def ob_dict_segs_to_gs(segs, depth, seen) -> list[Message]:
 ```python
 reply_id = str(quoted.id)
 reply_text = extract_plain_text(quoted)
-node_items = await flatten_quoted_forwards(quoted)   # 已是 List[Message]
+node_items = await flatten_quoted_forwards(quoted)  # 已是 List[Message]
 if node_items:
-    preview = format_node_preview(node_items)        # 首行 [合并转发]，随后文本/[图片]/…
+    preview = format_node_preview(node_items)  # 首行 [合并转发]，随后文本/[图片]/…
     if not reply_text or NODE_MARK not in reply_text:
         reply_text = preview if not reply_text else f"{NODE_MARK}\n{reply_text}"
 
@@ -267,7 +263,7 @@ quoted_context: list[Message] = []
 
 for seg in event_segments:
     if is_quote(seg):
-        quoted_context.extend(build_quote_segments(seg))   # reply_id + reply + image + node
+        quoted_context.extend(build_quote_segments(seg))  # reply_id + reply + image + node
     else:
         current_message.extend(build_current_segments(seg))  # text / at / image / 发送用 node
 
@@ -348,6 +344,7 @@ elif _c.type in {"reply", "reply_id"}:
 ```python
 NODE_MARK = "[合并转发]"
 NODE_MAX_DEPTH = 3
+
 
 async def append_quote_and_nodes(bot, ev, current: list[Message]) -> list[Message]:
     quoted: list[Message] = []

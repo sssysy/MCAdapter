@@ -27,8 +27,8 @@ class QueqiaoAPI:
         title: MessageInput | None = None,
         subtitle: MessageInput | None = None,
         *,
-        fade_in: int = 20,   # 校验 0 <= v <= 72000（ticks）
-        stay: int = 70,      # 校验 0 <= v <= 72000
+        fade_in: int = 20,  # 校验 0 <= v <= 72000（ticks）
+        stay: int = 70,  # 校验 0 <= v <= 72000
         fade_out: int = 20,  # 校验 0 <= v <= 72000
         timeout: float | None = None,
     ) -> QueqiaoResponse: ...
@@ -42,7 +42,7 @@ class QueqiaoAPI:
         bot_id: str,
         message: MessageInput,
         *,
-        uuid: str | None = None,      # 与 nickname 至少传一个；uuid 优先
+        uuid: str | None = None,  # 与 nickname 至少传一个；uuid 优先
         nickname: str | None = None,
         timeout: float | None = None,
     ) -> QueqiaoResponse: ...
@@ -51,15 +51,13 @@ class QueqiaoAPI:
         self, bot_id: str, command: str, *, timeout: float | None = None
     ) -> str: ...  # 拒绝空白或 >1446 UTF-8 字节；直接返回命令输出字符串
 
-    async def get_status(
-        self, bot_id: str, *, timeout: float | None = None
-    ) -> QueqiaoResponse: ...
+    async def get_status(self, bot_id: str, *, timeout: float | None = None) -> QueqiaoResponse: ...
 
     async def get_player(
         self,
         bot_id: str,
         *,
-        uuid: str | None = None,      # 至少传一个；uuid 优先；仅查在线玩家
+        uuid: str | None = None,  # 至少传一个；uuid 优先；仅查在线玩家
         nickname: str | None = None,
         timeout: float | None = None,
     ) -> QueqiaoResponse: ...

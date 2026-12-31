@@ -10,9 +10,10 @@
 from typing import Any, Optional
 from msgspec import Struct
 
+
 class Message(Struct):
-    type: Optional[str] = None   # 段类型：text / image / at / file / ...
-    data: Optional[Any] = None   # 段内容，类型随 type 而变
+    type: Optional[str] = None  # 段类型：text / image / at / file / ...
+    data: Optional[Any] = None  # 段内容，类型随 type 而变
 ```
 
 一条消息的正文 `content` 是 `List[Message]`，即多个段拼起来（如：一段 text + 一段 image + 一段 at）。
@@ -41,7 +42,7 @@ core 的 `msg_process()` 里有这么一段：
 ```python
 # gsuid_core/handler.py
 if ":" in msg.bot_id:
-    bot_id = msg.bot_id.split(":")[0]   # event.bot_id
+    bot_id = msg.bot_id.split(":")[0]  # event.bot_id
 else:
     bot_id = msg.bot_id
 event = Event(bot_id, ..., real_bot_id=msg.bot_id)
@@ -59,15 +60,15 @@ event = Event(bot_id, ..., real_bot_id=msg.bot_id)
 
 ```python
 class MessageReceive(Struct):
-    bot_id: str = "Bot"            # ② 平台 ID
-    bot_self_id: str = ""          # ③ 账号 ID
-    msg_id: str = ""               # 平台侧消息 ID（被动回复/撤回/引用要用，强烈建议填）
+    bot_id: str = "Bot"  # ② 平台 ID
+    bot_self_id: str = ""  # ③ 账号 ID
+    msg_id: str = ""  # 平台侧消息 ID（被动回复/撤回/引用要用，强烈建议填）
     user_type: Literal["group", "direct", "channel", "sub_channel"] = "group"
-    group_id: Optional[str] = None # 群/频道/房间 ID（私聊为 None）
-    user_id: str = ""              # 发送者用户 ID
-    sender: Dict[str, Any] = {}    # 发送者信息，尽量含 nickname / avatar
-    user_pm: int = 6               # 用户权限，越小越高（见 §4.3）
-    content: List[Message] = []    # 消息正文
+    group_id: Optional[str] = None  # 群/频道/房间 ID（私聊为 None）
+    user_id: str = ""  # 发送者用户 ID
+    sender: Dict[str, Any] = {}  # 发送者信息，尽量含 nickname / avatar
+    user_pm: int = 6  # 用户权限，越小越高（见 §4.3）
+    content: List[Message] = []  # 消息正文
 ```
 
 字段逐条说明见 [§4](./04-report-message.md)。
@@ -76,11 +77,11 @@ class MessageReceive(Struct):
 
 ```python
 class MessageSend(Struct):
-    bot_id: str = "Bot"               # ② 平台 ID（= 你上报时填的那个，据此路由）
-    bot_self_id: str = ""             # ③ 账号 ID（多账号时据此选对 bot 实例）
-    msg_id: str = ""                  # 原消息 ID（被动消息要回填，见 §8.2）
-    target_type: Optional[str] = None # group / direct / channel / sub_channel
-    target_id: Optional[str] = None   # 发送目标 ID（群号 / 用户号 / 频道号）
+    bot_id: str = "Bot"  # ② 平台 ID（= 你上报时填的那个，据此路由）
+    bot_self_id: str = ""  # ③ 账号 ID（多账号时据此选对 bot 实例）
+    msg_id: str = ""  # 原消息 ID（被动消息要回填，见 §8.2）
+    target_type: Optional[str] = None  # group / direct / channel / sub_channel
+    target_id: Optional[str] = None  # 发送目标 ID（群号 / 用户号 / 频道号）
     content: Optional[List[Message]] = None  # 要发送的正文
 ```
 
@@ -98,17 +99,17 @@ core 想让适配器侧打印日志时，会下发一个 `bot_id == 路由BOT_ID
 ```python
 # gsuid_core/message_models.py
 class Button(Struct):
-    text: str                      # 按钮显示文字
-    data: str                      # 点击后作为"用户下一条消息"发给机器人的内容
+    text: str  # 按钮显示文字
+    data: str  # 点击后作为"用户下一条消息"发给机器人的内容
     pressed_text: Optional[str] = None  # 点击后显示的文字
-    style: Literal[0, 1] = 1       # 0 灰色线框 / 1 蓝色线框
+    style: Literal[0, 1] = 1  # 0 灰色线框 / 1 蓝色线框
     action: Literal[-1, 0, 1, 2] = -1  # -1 自适应 / 0 跳转 / 1 回调 / 2 命令
-    permisson: Literal[0, 1, 2, 3] = 2 # 0 指定用户 / 1 管理者 / 2 所有人 / 3 指定身份组
-    specify_role_ids: List[str] = []   # 仅频道：可按的身份组
-    specify_user_ids: List[str] = []   # 指定可按的用户
+    permisson: Literal[0, 1, 2, 3] = 2  # 0 指定用户 / 1 管理者 / 2 所有人 / 3 指定身份组
+    specify_role_ids: List[str] = []  # 仅频道：可按的身份组
+    specify_user_ids: List[str] = []  # 指定可按的用户
     unsupport_tips: str = "您的客户端暂不支持该功能, 请升级后适配..."
-    prefix: str = ""               # 命令前缀（core 侧已处理，适配器一般无需关心）
-    _edited: bool = False          # core 内部标记
+    prefix: str = ""  # 命令前缀（core 侧已处理，适配器一般无需关心）
+    _edited: bool = False  # core 内部标记
 ```
 
 ⚠️ 注意字段名拼写：是 **`permisson`**（少一个 `i`）不是 `permission`——core 源码就是这个拼写，
@@ -126,9 +127,11 @@ class Button(Struct):
 from typing import Any, Dict, List, Literal, Optional
 from msgspec import Struct
 
+
 class Message(Struct):
     type: Optional[str] = None
     data: Optional[Any] = None
+
 
 class MessageReceive(Struct):
     bot_id: str = "Bot"
@@ -140,6 +143,7 @@ class MessageReceive(Struct):
     sender: Dict[str, Any] = {}
     user_pm: int = 6
     content: List[Message] = []
+
 
 class MessageSend(Struct):
     bot_id: str = "Bot"

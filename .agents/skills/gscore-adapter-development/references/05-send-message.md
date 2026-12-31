@@ -12,7 +12,7 @@ async def recv_msg(self):
             msg = msgjson.decode(raw, type=MessageSend)
 
             # ① 先处理日志包（见 §5.6）
-            if msg.bot_id == BOT_ID:          # BOT_ID = 你的路由 ID，如 "NoneBot2"
+            if msg.bot_id == BOT_ID:  # BOT_ID = 你的路由 ID，如 "NoneBot2"
                 if msg.content and msg.content[0].type and msg.content[0].type.startswith("log"):
                     level = msg.content[0].type.split("_")[-1].lower()  # info/warning/error/success
                     getattr(logger, level)(msg.content[0].data)
@@ -38,25 +38,46 @@ async def recv_msg(self):
 下发的 `content` 可能含多种段，**先一次性把它们抽取到局部变量，再按平台能力组装**。官方写法：
 
 ```python
-content = ""; image = None; record = None; node = []
-file = ""; at_list = []; group_id = ""; markdown = ""
-video = ""; buttons = []; template_buttons = ""; template_markdown = {}
+content = ""
+image = None
+record = None
+node = []
+file = ""
+at_list = []
+group_id = ""
+markdown = ""
+video = ""
+buttons = []
+template_buttons = ""
+template_markdown = {}
 
 for _c in msg.content:
     if not _c.data:
         continue
-    if   _c.type == "text":              content += _c.data
-    elif _c.type == "image":             image = _c.data
-    elif _c.type == "node":              node = _c.data
-    elif _c.type == "file":              file = _c.data
-    elif _c.type == "at":                at_list.append(_c.data)
-    elif _c.type == "record":            record = _c.data
-    elif _c.type == "video":             video = _c.data
-    elif _c.type == "group":             group_id = _c.data        # 第二个定位 ID，见 §8.1
-    elif _c.type == "markdown":          markdown = _c.data
-    elif _c.type == "buttons":           buttons = _c.data
-    elif _c.type == "template_markdown": template_markdown = _c.data
-    elif _c.type == "template_buttons":  template_buttons = _c.data
+    if _c.type == "text":
+        content += _c.data
+    elif _c.type == "image":
+        image = _c.data
+    elif _c.type == "node":
+        node = _c.data
+    elif _c.type == "file":
+        file = _c.data
+    elif _c.type == "at":
+        at_list.append(_c.data)
+    elif _c.type == "record":
+        record = _c.data
+    elif _c.type == "video":
+        video = _c.data
+    elif _c.type == "group":
+        group_id = _c.data  # 第二个定位 ID，见 §8.1
+    elif _c.type == "markdown":
+        markdown = _c.data
+    elif _c.type == "buttons":
+        buttons = _c.data
+    elif _c.type == "template_markdown":
+        template_markdown = _c.data
+    elif _c.type == "template_buttons":
+        template_buttons = _c.data
     # image_size 一般只在 markdown 渲染时配合 image 用，可在需要时单独取
 ```
 
@@ -115,7 +136,7 @@ data == "要引用的 msg_id"
 ### `record` / `video`（语音 / 视频）
 
 ```python
-data == "base64://...."   # 恒为 base64
+data == "base64://...."  # 恒为 base64
 b = base64.b64decode(data.replace("base64://", ""))
 # record → 平台语音段；video → 平台视频段
 ```
@@ -133,7 +154,7 @@ file_name, file_content = data.split("|")
 ## 5.4 `node`：合并转发（**重点易错**）
 
 ```python
-data == List[Message]   # 解码后是 list of dict：每项 {"type": "...", "data": "..."}
+data == List[Message]  # 解码后是 list of dict：每项 {"type": "...", "data": "..."}
 ```
 
 - 语义：QQ 的"合并转发卡片"。**禁止嵌套**（node 里不能再有 node）。
@@ -171,7 +192,7 @@ async def some_platform_send(bot, content, image, node, at_list, target_id, targ
     async def _send(content, image):
         message = PlatformMessage()
         if image:
-            message.append(make_image_segment(image))   # 内含 base64/link 双处理
+            message.append(make_image_segment(image))  # 内含 base64/link 双处理
         if content:
             message.append(PlatformMessage.text(content))
         if at_list and target_type == "group":
@@ -202,8 +223,9 @@ core 想在适配器控制台打日志时，下发：
 
 ```python
 MessageSend(
-    bot_id=路由BOT_ID,            # 注意：是你的连接名（如 "NoneBot2"），不是平台 ID
-    target_type=None, target_id=None,
+    bot_id=路由BOT_ID,  # 注意：是你的连接名（如 "NoneBot2"），不是平台 ID
+    target_type=None,
+    target_id=None,
     content=[Message("log_INFO", "某条日志文本")],
 )
 ```
