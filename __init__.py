@@ -64,6 +64,7 @@ from . import (  # noqa: E402, F401
     api as api,
     commands as commands,
     help_menu as help_menu,
+    mc_status as mc_status,
 )
 
 
