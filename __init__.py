@@ -59,6 +59,23 @@ async def _apply_config_from_page(report: ButtonReport) -> None:
 
 register_config_button(APPLY_BUTTON_ENDPOINT, _apply_config_from_page)
 
+
+def _register_backup_hints() -> None:
+    try:
+        from gsuid_core.utils.backup.hints import register_backup_path
+    except ImportError:
+        return
+    register_backup_path(
+        "MCAdapter",
+        config_store.path,
+        "config",
+        "MCAdapter 适配器配置（正/反向 WS 与服务器列表）",
+        default_selected=True,
+    )
+
+
+_register_backup_hints()
+
 # 显式导入 api 供 Core 的 bind_meta_plugin_facade 挂载短别名
 from . import (  # noqa: E402, F401
     api as api,
