@@ -436,13 +436,12 @@ class ServerSession:
             _log_core_message(content[0].type, log_text)
             return
 
-        is_control = (
+        if (
             content is not None
             and len(content) == 1
             and content[0].type is not None
             and content[0].type in _CONTROL_PACKET_TYPES
-        )
-        if is_control:
+        ):
             ctrl_type = content[0].type
             logger.warning(f"[MCAdapter] [{self.bot_id}] 暂不支持控制包 {ctrl_type}，已跳过")
             self._reply_empty_recall(send)
