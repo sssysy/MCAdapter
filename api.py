@@ -4,7 +4,6 @@ from .config import config_store
 from .protocol.codec import (
     normalize_message,
     parse_rcon_output,
-    is_response_failed,
     is_private_msg_player_not_found,
 )
 from .protocol.models import MessageInput, ServerStatus, QueqiaoResponse
@@ -64,17 +63,7 @@ class QueqiaoAPI:
         target_bot_id = _validate_bot_id(bot_id, action)
         if not action or not action.strip():
             raise QueqiaoApiError(target_bot_id, action, "action 不能为空")
-        resp = await session_manager.send_request(target_bot_id, action, data, timeout=timeout)
-        if is_response_failed(resp):
-            reason = resp.message if resp.message else "请求失败"
-            raise QueqiaoApiError(
-                target_bot_id,
-                action,
-                reason,
-                code=resp.code,
-                response=resp,
-            )
-        return resp
+        return await session_manager.send_request(target_bot_id, action, data, timeout=timeout)
 
     async def broadcast(
         self,

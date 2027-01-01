@@ -215,17 +215,12 @@ def validate_server_config(
     if existing_ids is not None and bot_id in existing_ids:
         raise ValueError(f"bot_id '{bot_id}' 已存在")
 
-    if server.mode not in ("forward", "reverse"):
-        raise ValueError("mode 必须为 forward 或 reverse")
-
     server_name = server.server_name.strip()
     if not server_name:
         raise ValueError("server_name 不能为空")
 
     ws_url = server.ws_url.strip()
     if server.mode == "forward":
-        ws_url = validate_ws_url(ws_url)
-    elif ws_url:
         ws_url = validate_ws_url(ws_url)
 
     return ServerConfig(
@@ -410,12 +405,6 @@ class ConfigStore:
 
     def get(self) -> AdapterConfig:
         return _clone_config(self._config)
-
-    def get_server(self, bot_id: str) -> ServerConfig | None:
-        for srv in self._config.servers:
-            if srv.bot_id == bot_id:
-                return srv
-        return None
 
     def find_reverse_server_by_name(self, server_name: str) -> ServerConfig | None:
         for srv in self._config.servers:

@@ -43,7 +43,7 @@ from ..protocol.models import McVersion, ServerStatus, QueqiaoResponse
 UnderlyingSender = Callable[[str], Awaitable[None]]
 UnderlyingCloser = Callable[[], Awaitable[None]]
 
-_CONTROL_PACKET_TYPES = frozenset({"excute_delete_message", "excute_ban_user"})
+_CONTROL_PACKET_TYPES = frozenset({"excute_delete_message", "excute_ban_user", "excute_kick_user"})
 
 
 def _get_platform_send_pic_mode() -> SendPicMode:
@@ -353,8 +353,6 @@ class ServerSession:
             resp = await asyncio.wait_for(fut, timeout=timeout)
         except TimeoutError as exc:
             raise QueqiaoApiError(self.bot_id, action, f"请求超时（{timeout:.1f}s）") from exc
-        except QueqiaoApiError:
-            raise
         finally:
             self._pending.pop(echo, None)
 
@@ -445,13 +443,12 @@ class ServerSession:
             and content[0].type in _CONTROL_PACKET_TYPES
         )
         if is_control:
-            ctrl_type = content[0].type if content is not None else "unknown"
+            ctrl_type = content[0].type
             logger.warning(f"[MCAdapter] [{self.bot_id}] 暂不支持控制包 {ctrl_type}，已跳过")
             self._reply_empty_recall(send)
             return
 
-        if send.echo:
-            self._reply_empty_recall(send)
+        self._reply_empty_recall(send)
 
         if send.target_type is None:
             logger.debug(f"[MCAdapter] [{self.bot_id}] 忽略 target_type 为空的下发包")
@@ -566,11 +563,6 @@ class SessionManager:
             del self._sessions[session.bot_id]
             await session.detach_and_close()
             logger.warning(f"[MCAdapter] [{session.bot_id}] ({session.mode}) 会话已断开")
-
-    async def close_reverse_session(self, bot_id: str) -> None:
-        session = self.get_session(bot_id)
-        if session is not None and session.mode == "reverse":
-            await self.detach_session(session)
 
     async def send_request(
         self,

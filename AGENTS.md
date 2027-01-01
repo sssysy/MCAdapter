@@ -5,7 +5,7 @@
 
 ## 项目定位与目录速览
 
-MCAdapter 是运行在 GsCore（Python `>=3.12`）上的鹊桥 V2 协议适配器与元插件（`kind = "meta"`，`provides = "MCAdapter"`），负责正向/反向双模式 WebSocket 连接、协议 ↔ GsCore 消息段双向翻译，以及对外暴露统一的 `QueqiaoAPI` 类。零业务数据库表、零业务规则。
+MCAdapter 是运行在 GsCore（Python `>=3.11`）上的鹊桥 V2 协议适配器与元插件（`kind = "meta"`，`provides = "MCAdapter"`），负责正向/反向双模式 WebSocket 连接、协议 ↔ GsCore 消息段双向翻译，以及对外暴露统一的 `QueqiaoAPI` 类。零业务数据库表、零业务规则。
 
 ```text
 MCAdapter/                      # 插件根目录（扁平结构）
@@ -25,7 +25,9 @@ MCAdapter/                      # 插件根目录（扁平结构）
 │   ├── reverse.py              #   FastAPI 反向 WS 路由 + Header/Bearer 鉴权
 │   └── forward.py              #   websockets 正向 WS 客户端 + 指数退避重连
 ├── api.py                      # 对外门面：单一 QueqiaoAPI 类 + QueqiaoApiError + 单例 api
-└── commands.py                 # 运维命令（pm=0：状态/列表/添加/修改/启用/禁用/删除/重载）
+├── commands.py                 # 运维命令（pm=0：状态/列表/重载）
+├── help_menu/                  # 插件帮助菜单与图标资源
+└── mc_status/                  # 插件额外状态统计（register_status）
 ```
 
 运行期数据统一存放在 `data/MCAdapter/`（如 `config.json`）。

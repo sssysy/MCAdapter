@@ -1,7 +1,7 @@
 # MCAdapter
 
 <p align="center">
-  <a href="https://github.com/Genshin-bots/gsuid_core"><img src="ICON.png" height="256" alt="MinecraftQueqiao"></a>
+  <a href="https://github.com/Genshin-bots/gsuid_core"><img src="ICON.png" height="256" alt="MCAdapter"></a>
 </p>
 
 <h1 align="center">MCAdapter</h1>

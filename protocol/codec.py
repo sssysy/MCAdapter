@@ -251,9 +251,11 @@ def _normalize_message_item(
     if isinstance(item, str):
         return item
     if isinstance(item, dict):
-        if not all(isinstance(k, str) for k in item):
-            raise ValueError("消息组件键必须是字符串")
-        typed_dict: dict[str, object] = {k: v for k, v in item.items() if isinstance(k, str)}
+        typed_dict: dict[str, object] = {}
+        for k, v in item.items():
+            if not isinstance(k, str):
+                raise ValueError("消息组件键必须是字符串")
+            typed_dict[k] = v
         return _normalize_component_dict(typed_dict, mc_version=mc_version)
     if isinstance(item, list):
         return [_normalize_message_item(sub, mc_version=mc_version) for sub in item]
@@ -420,7 +422,7 @@ def encode_send(
     chat_image_cicode: bool = False,
     mc_version: McVersion | None = None,
 ) -> OutboundAction | None:
-    if send.target_type is None or send.content is None or not send.content:
+    if send.target_type is None or not send.content:
         return None
 
     components: list[dict[str, object]] = []
